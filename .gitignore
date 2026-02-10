@@ -205,3 +205,31 @@ cython_debug/
 marimo/_static/
 marimo/_lsp/
 __marimo__/
+
+
+
+**/.ipynb_checkpoints/
+
+# Cython debug symbols
+cython_debug/
+
+**/dask-worker-space/
+**/log/
+*.log
+**/*.log
+*.log.*
+# hpcc qsub output
+*.o
+*.e
+*.out
+*.err
+*.out
+*.err
+.idea
+
+# core dump
+core.[0-9]*
+*.swp
+*.conf._tmp_
+
+*/.git
