@@ -233,3 +233,5 @@ core.[0-9]*
 *.conf._tmp_
 
 */.git
+
+.idea
