@@ -1,0 +1,68 @@
+version: 1
+disable_existing_loggers: false
+
+formatters:
+  standard:
+    format: "%(asctime)s %(levelname)s %(name)s - %(message)s"
+  error:
+    format: "%(levelname)s <PID %(process)d:%(processName)s> %(name)s.%(funcName)s(): %(message)s"
+
+handlers:
+  console:
+    class: logging.StreamHandler
+    level: DEBUG
+    formatter: standard
+    stream: ext://sys.stdout
+
+  debug_file_handler:
+    class: logging.FileHandler
+    level: DEBUG
+    formatter: standard
+    filename: $LOG_DIR/debug.log
+    encoding: utf8
+
+  info_file_handler:
+    class: logging.FileHandler
+    level: INFO
+    formatter: standard
+    filename: $LOG_DIR/info.log
+    encoding: utf8
+
+  warn_file_handler:
+    class: logging.FileHandler
+    level: WARNING
+    formatter: standard
+    filename: $LOG_DIR/warn.log
+    encoding: utf8
+
+  error_file_handler:
+    class: logging.FileHandler
+    level: ERROR
+    formatter: error
+    filename: $LOG_DIR/error.log
+    encoding: utf8
+
+# 👇 Root controls everyone else (third-party libs)
+root:
+  level: INFO
+  handlers: [console, debug_file_handler, info_file_handler, warn_file_handler, error_file_handler]
+
+loggers:
+  # 👇 Your package only
+  og_mapper:
+    level: DEBUG
+    propagate: true
+
+  # 👇 Silence noisy third parties (optional but helpful)
+  matplotlib:
+    level: WARNING
+  rasterio:
+    level: WARNING
+  fiona:
+    level: WARNING
+  shapely:
+    level: WARNING
+  pyproj:
+    level: WARNING
+  PIL:
+    level: WARNING
