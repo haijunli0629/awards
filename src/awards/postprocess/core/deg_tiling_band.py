@@ -7,7 +7,6 @@
 #
 #
 
-import argparse
 import itertools
 import logging
 import os
@@ -19,7 +18,7 @@ from osgeo import gdal
 from awards.basic_process import clip_by_shp
 from awards.common import const
 from awards.common.gdal_func import ImgBasicInfo
-from awards.util import args_util, file_util, vrt_util
+from awards.util import file_util, vrt_util
 
 logger = logging.getLogger(__name__)
 gdal.UseExceptions()
@@ -127,65 +126,3 @@ def do(base_indir, base_outdir,
         logger.info("done, tile (%s) and suffix (%s)" % (deg_tile, suffix))
 
     return success
-
-
-def main():
-    parser = argparse.ArgumentParser(description="tiling to degree tile for single band")
-    parser.add_argument("-i",
-                        "--indir",
-                        required=True,
-                        help="base input dir for tiles (the tile names are the sub-directories)")
-    parser.add_argument("-o",
-                        "--outdir",
-                        required=True,
-                        help="base output dir")
-    parser.add_argument("-deg_tile",
-                        "--deg_tile",
-                        required=True,
-                        help="degree tile name, for example: n46e126")
-    parser.add_argument("-utm_tiles",
-                        "--utm_tiles",
-                        nargs='+',
-                        required=True,
-                        help="utm tiles used to fit the degree tile")
-    parser.add_argument("-s",
-                        "--shapefile",
-                        required=True,
-                        help="degree tile shapefile")
-    parser.add_argument("-b",
-                        "--band",
-                        required=True,
-                        help="band name, for example: B02")
-    parser.add_argument("-rule",
-                        "--rule",
-                        required=False,
-                        help="composite rule, default: 1m.10m - 1 month in 10 meters")
-    args_util.add_arg_for_overwrite(parser)
-
-    args = parser.parse_args()
-    logger.info("Usage: %s" % (" ".join([x for x in sys.argv])))
-    logger.debug("Args: %s" % vars(args))
-    indir = args.indir
-    outdir = args.outdir
-    deg_tile = args.deg_tile
-    utm_tiles = args.utm_tiles
-    shapefile = args.shapefile
-    rule = args.rule
-    with_overwrite = args.with_overwrite
-    band = args.band
-
-    if rule is None:
-        rule = "1m.10m"
-
-    do(indir, outdir, deg_tile, shapefile, utm_tiles, band, rule, with_overwrite)
-
-
-if __name__ == '__main__':
-    try:
-        main()
-        import sys
-
-        
-    except Exception as e:
-        logger.exception(e)
-        exit(-1)

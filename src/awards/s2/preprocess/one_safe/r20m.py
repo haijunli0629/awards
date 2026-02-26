@@ -16,10 +16,10 @@ import shutil
 import sys
 import tempfile
 
-from awards.basic_process import band_math_range, resample
+from awards.basic_process import band_math_range, gen_rgb_thumbnail, resample
 from awards.common import const
 from awards.common.const import R10M, R20M
-from awards.s2.preprocess.core import apply_mask, gen_rgb_thumbnail
+from awards.s2.preprocess.core import apply_mask
 from awards.util import file_util
 from awards.util.rs_file_util import S2SafeDirUtil
 

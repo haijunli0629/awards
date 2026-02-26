@@ -20,10 +20,11 @@ from datetime import datetime
 import numpy as np
 from osgeo import gdal, gdal_array
 
-from awards.common import const, gdal_func
+from awards.common import const, gdal_func, yml_logging
 from awards.common.gdal_func import ImgBasicInfo
 from awards.util import args_util, file_util, vrt_util
 
+yml_logging.setup_logging()
 logger = logging.getLogger(__name__)
 gdal.UseExceptions()
 

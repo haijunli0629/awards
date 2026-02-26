@@ -23,9 +23,9 @@ from awards.util import file_util
 # from mpi4py.util import pkl5
 logger = logging.getLogger(__name__)
 
-comm = pkl5.Intracomm(MPI.COMM_WORLD)
-RANK = comm.Get_rank()
-RANK_SIZE = comm.Get_size()
+COMM = pkl5.Intracomm(MPI.COMM_WORLD)
+RANK = COMM.Get_rank()
+RANK_SIZE = COMM.Get_size()
 PNAME = MPI.Get_processor_name()
 ROOT = 0
 

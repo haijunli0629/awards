@@ -12,8 +12,9 @@ import logging
 import sys
 from typing import List
 
-from awards.common import const
 from osgeo import gdal
+
+from awards.common import const
 
 logger = logging.getLogger(__name__)
 gdal.UseExceptions()

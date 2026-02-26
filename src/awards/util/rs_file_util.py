@@ -50,8 +50,8 @@ S2_DEG_COMP_IMG_REGEX = r"S2.(?P<tile>[\d|\w]{7}).(?P<frequency>CF_.*).(?P<resol
 # S2_DEG_COMP_IMG_REGEX = r"S2.(?P<tile>[\d|\w]{7}).(?P<frequency>CF_.*).(?P<resolution>\d{2}m).(?P<year>\d{4})." \
 #                      r"(?P<nth>\d{2}).(?P<band>[\w|\d]*).*m.tif"
 
-# S2_DEG_COMP_IMG_REGEX_20m = r"S2.(?P<tile>[\d|\w]{7}).(?P<frequency>CF_.*).(?P<resolution>\d{2}m).(?P<year>\d{4})." \
-#                      r"(?P<nth>\d{2}).(?P<band>[\w|\d]*).20m.tif"
+S2_DEG_COMP_IMG_REGEX_20m = r"S2.(?P<tile>[\d|\w]{7}).(?P<frequency>CF_.*).(?P<resolution>\d{2}m).(?P<year>\d{4})." \
+                     r"(?P<nth>\d{2}).(?P<band>[\w|\d]*).20m.tif"
 
 S2_SIMPLE_BAND_NAME_REGEX = r"(?P<band>(NBAR_)?B[\d\w]{2}).*"
 

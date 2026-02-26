@@ -15,8 +15,9 @@ from datetime import datetime
 
 from osgeo import gdal
 
-from awards.common import gdal_func
+from awards.common import gdal_func, yml_logging
 
+yml_logging.setup_logging()
 logger = logging.getLogger(__name__)
 gdal.UseExceptions()
 
