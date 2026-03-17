@@ -34,27 +34,18 @@ dependencies = [
     "tqdm",
     "ipykernel",
     "envyaml",
-    "opencv",
-    "pytorch",
-    "torchvision",
-    "torchaudio",
-    "pytorch-cuda",
-    "tensorboard",
-    "pandas_gbq",
     "geographiclib",
     "rios",
-    "xgboost",
 ]
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
-[tool.black]
-line-length = 120
-
 [tool.ruff]
 line-length = 120
-fix = true
 
 [tool.ruff.lint]
 select = ["E", "F", "I"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["awards"]
