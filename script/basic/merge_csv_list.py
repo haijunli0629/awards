@@ -68,4 +68,4 @@ if __name__ == "__main__":
     except Exception as e:
         logger.exception(e)
         import sys
-        sys.exit(-1)
+        sys.sys.exit(-1)

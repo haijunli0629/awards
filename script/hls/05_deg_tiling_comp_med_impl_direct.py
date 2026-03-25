@@ -153,4 +153,4 @@ if __name__ == '__main__':
 
     except Exception as e:
         logger.exception(e)
-        exit(-1)
+        sys.exit(-1)

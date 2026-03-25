@@ -1,19 +1,19 @@
 #!/usr/bin/env python
 # coding: utf-8
 
-import argparse
 import logging
 import os
-import sys
 import time
 from getpass import getpass
 from pathlib import Path
 
+from matplotlib.pylab import tile
 import pandas as pd
 import requests
 from tqdm.auto import tqdm
 
-from awards.util import args_util, file_util
+from awards.util import file_util
+from awards.util.rs_file_util import S2SafeDirUtil
 
 logger = logging.getLogger(__name__)
 
@@ -72,7 +72,7 @@ def build_filter(tiles, start, end, product_type, max_cloud=None):
     return " and ".join(base)
 
 
-def query(tiles, start_date, end_date, product_type, max_cloud, outcsv):
+def query(tiles, start_date, end_date, product_type, max_cloud, outcsv=None):
     # ISO timestamps with Z (UTC), e.g. "2024-05-01T00:00:00.000Z"
     start = f"{start_date}T00:00:00.000Z"
     end = f"{end_date}T23:59:59.999Z"
@@ -99,7 +99,8 @@ def query(tiles, start_date, end_date, product_type, max_cloud, outcsv):
     for i, name in enumerate(df['Name'].values, start=1):
         logger.info(f"{i}/{cnt}: {name}")
     
-    df.to_csv(outcsv, index=False, header=True, sep=',')
+    if outcsv is not None:
+        df.to_csv(outcsv, index=False, header=True, sep=',')
     return df
 
 
@@ -152,7 +153,7 @@ def download_one(product_id: str, name: str, out_dir: Path, token: str, chunk_si
     return out_path, "downloaded"
 
 
-def download(start_date, end_date, tiles_list, cloud_cover, level, outdir, overwrite):
+def download(start_date, end_date, tiles_list, cloud_cover, level, outdir, overwrite=False):
     logger.info("query...")
     df = query(tiles_list, start_date, end_date, level, cloud_cover)
 
@@ -161,14 +162,19 @@ def download(start_date, end_date, tiles_list, cloud_cover, level, outdir, overw
     for i, row in enumerate(df.itertuples(index=False), start=1):
         pid = row.Id
         name = row.Name
-        out_path = f"{outdir}/{safe_filename(name)}.zip"
+
+        tile = S2SafeDirUtil.parse_tile(name)
+        tile_outdir = f"{outdir}/{tile}"
+        file_util.mkdir(tile_outdir)
+
+        out_path = f"{tile_outdir}/{safe_filename(name)}.zip"
         if not overwrite and file_util.exists(out_path):
             logger.warning(f"outfile exist: {out_path}")
             continue
 
         logger.info(f"{i}/{cnt}: {out_path}")
         try:
-            path, status = download_one(pid, name, outdir, ACCESS_TOKEN)
+            path, status = download_one(pid, name, tile_outdir, ACCESS_TOKEN)
         except requests.HTTPError as e:
             msg = (pid, name, f"http_error:{getattr(e.response, 'status_code', None)}", "")
             logger.error(msg)

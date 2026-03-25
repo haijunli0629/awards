@@ -12,9 +12,9 @@ import os
 import sys
 from datetime import datetime
 
-from awards.brdf import solar_angle_band, view_angle_band
 from awards.common import const, gdal_func
 from awards.common.const import R10M
+from awards.s2.brdf import solar_angle_band, view_angle_band
 from awards.util import args_util, file_util
 from awards.util.rs_file_util import S2SafeDirUtil
 

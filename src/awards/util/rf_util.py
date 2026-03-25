@@ -16,6 +16,7 @@ import pandas as pd
 import sklearn
 
 from awards.common import const
+from awards.ml.rf.basic import COL_CAND, COL_TGT
 
 logger = logging.getLogger(__name__)
 
@@ -100,8 +101,9 @@ def replace_nodata_with_val(df: pd.DataFrame, nodata_list, new_val=np.nan):
     return df
 
 
-def validate_df_fillnan_with_nodata(df: pd.DataFrame, feat_cols, fill_nan_value=const.Zero, tgt_col=rf.core.basic.COL_TGT,
-                                    candi_col=rf.core.basic.COL_CAND, nodata_list=None):
+def validate_df_fillnan_with_nodata(df: pd.DataFrame, feat_cols, fill_nan_value=const.Zero, 
+                                    tgt_col=COL_TGT,
+                                    candi_col=COL_CAND, nodata_list=None):
     if nodata_list is None:
         nodata_list = []
     logger.debug("df all shape: %s" % str(df.shape))
@@ -143,7 +145,7 @@ def validate_df_fillnan_with_nodata(df: pd.DataFrame, feat_cols, fill_nan_value=
 def validate_df(df: pd.DataFrame, feat_cols, nodata=const.Zero):
     logger.debug("df all shape: %s" % str(df.shape))
     cnt = len(df)
-    df_tgt = df[rf.core.basic.COL_TGT]
+    df_tgt = df[COL_TGT]
     df_features = df[feat_cols]
     # mask out rows containing NODATA
     logger.debug("validate_df, mask out rows containing NaN...")

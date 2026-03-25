@@ -15,8 +15,7 @@ from mpi4py.util import pkl5
 
 from awards.common import const
 from awards.common.const import R10M, Satellite
-from awards.s2.brdf import mpi_brdf_correct
-from awards.s2.brdf import rios_impl_brdf
+from awards.s2.brdf import mpi_brdf_correct, rios_impl_brdf
 from awards.util import file_util
 from awards.util.rs_file_util import S2SafeDirUtil
 

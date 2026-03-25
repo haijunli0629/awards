@@ -80,5 +80,5 @@ if __name__ == '__main__':
         logger.exception(e)
         logger.error(f"{rank}/{rank_size}, abort...")
         comm.Abort()
-        exit(-1)
+        sys.exit(-1)
         

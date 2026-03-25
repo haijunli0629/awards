@@ -7,8 +7,6 @@
 #
 #
 
-
-
 import argparse
 import logging
 import os
@@ -22,7 +20,7 @@ from awards.common import const, func
 from awards.common.const import R10M, R20M
 from awards.util import args_util, file_util
 from awards.util.rs_file_util import S2SafeDirUtil
-from awards.vi.core.vi_common import BASIC_CMD_WITHOUT_TYPE
+from awards.vi.vi_common import BASIC_CMD_WITHOUT_TYPE
 
 logger = logging.getLogger(__name__)
 # 0-null, 1-clear, 2-cloud, 3-cloud shadow, 4-snow, 5-water

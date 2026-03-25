@@ -13,9 +13,9 @@ from datetime import datetime
 
 from osgeo import gdalconst
 
-from awards.brdf import c_factor
 from awards.common import const, gdal_func
 from awards.common.const import R10M, X_WINDOW_SIZE, Y_WINDOW_SIZE
+from awards.s2.brdf import c_factor
 from awards.util import args_util, file_util
 from awards.util.rs_file_util import S2MetaUtil
 

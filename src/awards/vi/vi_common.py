@@ -16,7 +16,7 @@ from awards.common import const, func, gdal_func
 from awards.common.gdal_func import ImgBasicInfo
 from awards.common.img import S2BandImgSpace
 from awards.util import file_util
-from awards.vi.core import (
+from awards.vi import (
     cal_evi,
     cal_ireci,
     cal_nbr,

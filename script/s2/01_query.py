@@ -54,7 +54,7 @@ def main():
     cloud_cover = args.cloud_cover
 
     tiles_list = args_util.determine_tiles_list(tiles_list, tiles_conf)
-    csde.query(start_date, end_date, tiles_list, cloud_cover, level, outcsv)
+    csde.query(start_date, end_date, tiles_list, level, cloud_cover, outcsv)
 
 
 if __name__ == '__main__':
@@ -67,4 +67,4 @@ if __name__ == '__main__':
         logger.info("done. running_time: %s" % (datetime.now() - begin_time))
     except Exception as e:
         logger.exception(e)
-        exit(-1)
+        sys.exit(-1)

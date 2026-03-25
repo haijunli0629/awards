@@ -97,5 +97,5 @@ if __name__ == '__main__':
         logger.info("done, running_time: %s" % running_time)
     except Exception as e:
         logger.exception(e)
-        exit(-1)
+        sys.exit(-1)
 
