@@ -72,3 +72,43 @@ def setup_logging(default_path=LOGGING_CFG, default_level=logging.INFO, env_key=
         print('Failed to load configuration file. Using default configs')
 
     return logging.getLogger()
+
+
+class CompressedNameFormatter(logging.Formatter):
+    def __init__(self, *args, max_name_width: int = 24, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.max_name_width = max_name_width
+
+    def compress_logger_name(self, name: str) -> str:
+        parts = name.split(".")
+
+        # 👇 Remove "awards" prefix if present
+        if parts and parts[0] == "awards":
+            parts = parts[1:]
+
+        # If nothing left (unlikely but safe)
+        if not parts:
+            return name
+
+        # Short names → keep as-is
+        if len(parts) <= 2:
+            return ".".join(parts)
+
+        # Compress middle
+        compressed = f"{parts[0]}...{parts[-1]}"
+
+        # Truncate if still too long
+        if len(compressed) > self.max_name_width:
+            compressed = compressed[: self.max_name_width]
+
+        return compressed
+
+    def format(self, record: logging.LogRecord) -> str:
+        original_name = record.name
+        try:
+            compressed = self.compress_logger_name(record.name)
+            record.name = f"{compressed:<{self.max_name_width}}"
+            return super().format(record)
+        finally:
+            record.name = original_name
+            

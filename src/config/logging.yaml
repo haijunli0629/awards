@@ -2,36 +2,55 @@ version: 1
 disable_existing_loggers: false
 
 formatters:
-  standard:
-    format: "%(asctime)s %(levelname)s %(name)s - %(message)s"
+  console:
+    (): awards.common.yml_logging.CompressedNameFormatter
+    format: "%(asctime)s | %(levelname)-7s | %(name)s | %(message)s"
+    datefmt: "%Y-%m-%d %H:%M:%S"
+    max_name_width: 24
+
+  file:
+    (): awards.common.yml_logging.CompressedNameFormatter
+    format: "%(asctime)s | %(levelname)-7s | %(name)s | %(message)s"
+    datefmt: "%Y-%m-%d %H:%M:%S"
+    max_name_width: 24
+
+  debug:
+    (): awards.common.yml_logging.CompressedNameFormatter
+    format: "%(asctime)s | %(levelname)-7s | %(process)d:%(threadName)s | %(name)s | %(funcName)s:%(lineno)d | %(message)s"
+    datefmt: "%Y-%m-%d %H:%M:%S"
+    max_name_width: 24
+
   error:
-    format: "%(levelname)s <PID %(process)d:%(processName)s> %(name)s.%(funcName)s(): %(message)s"
+    (): awards.common.yml_logging.CompressedNameFormatter
+    format: "%(asctime)s | %(levelname)-7s | PID %(process)d | %(name)s | %(funcName)s:%(lineno)d | %(message)s"
+    datefmt: "%Y-%m-%d %H:%M:%S"
+    max_name_width: 24
 
 handlers:
   console:
     class: logging.StreamHandler
-    level: DEBUG
-    formatter: standard
+    level: INFO
+    formatter: console
     stream: ext://sys.stdout
 
   debug_file_handler:
     class: logging.FileHandler
     level: DEBUG
-    formatter: standard
+    formatter: debug
     filename: $LOG_DIR/debug.log
     encoding: utf8
 
   info_file_handler:
     class: logging.FileHandler
     level: INFO
-    formatter: standard
+    formatter: file
     filename: $LOG_DIR/info.log
     encoding: utf8
 
   warn_file_handler:
     class: logging.FileHandler
     level: WARNING
-    formatter: standard
+    formatter: file
     filename: $LOG_DIR/warn.log
     encoding: utf8
 
@@ -42,27 +61,18 @@ handlers:
     filename: $LOG_DIR/error.log
     encoding: utf8
 
-# 👇 Root controls everyone else (third-party libs)
+# Root controls everyone else (third-party libs)
 root:
-  level: INFO
+  level: WARNING
   handlers: [console, debug_file_handler, info_file_handler, warn_file_handler, error_file_handler]
 
 loggers:
-  # 👇 Your package only
-  og_mapper:
+  awards:
     level: DEBUG
-    propagate: true
+    handlers: [console, debug_file_handler, info_file_handler, warn_file_handler, error_file_handler]
+    propagate: false
 
-  # 👇 Silence noisy third parties (optional but helpful)
-  matplotlib:
-    level: WARNING
-  rasterio:
-    level: WARNING
-  fiona:
-    level: WARNING
-  shapely:
-    level: WARNING
-  pyproj:
-    level: WARNING
-  PIL:
-    level: WARNING
+  __main__:
+    level: DEBUG
+    handlers: [console, debug_file_handler, info_file_handler, warn_file_handler, error_file_handler]
+    propagate: false

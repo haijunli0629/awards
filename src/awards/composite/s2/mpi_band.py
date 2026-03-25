@@ -74,7 +74,7 @@ def process_single_band(indir, resolution, band_name,
                                    % (a_safe_dir, suffix, composite))
                     continue
                 tmp_files.append(a_list_files)
-                tmp_granules.append(a_safe_dir)
+                tmp_granules.append([a_safe_dir])
             files = list(itertools.chain.from_iterable(tmp_files))
             granule_dirs = list(itertools.chain.from_iterable(tmp_granules))
         else:

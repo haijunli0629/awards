@@ -15,7 +15,7 @@ from osgeo import gdalconst
 
 from awards.common import const, gdal_func
 from awards.common.const import R10M, X_WINDOW_SIZE, Y_WINDOW_SIZE
-from awards.s2.brdf import c_factor
+from awards.s2.brdf import c_factor, rios_impl_brdf
 from awards.util import args_util, file_util
 from awards.util.rs_file_util import S2MetaUtil
 
@@ -80,14 +80,14 @@ def do(xml, outdir, resolution=S2MetaUtil.INT_R10M, band_list=const.S2_SR_LIST, 
         logger.warning("the target outfile exists, skip. file: %s" % outfile_vza_mean)
     else:
         logger.info("calculate for vza_mean: %s" % outfile_vza_mean)
-        rios_imp.basic.average(vza_files, outfile_vza_mean, x_window_size=X_WINDOW_SIZE, y_window_size=Y_WINDOW_SIZE)
+        rios_impl_brdf.average(vza_files, outfile_vza_mean, x_window_size=X_WINDOW_SIZE, y_window_size=Y_WINDOW_SIZE)
 
     outfile_vaa_mean = "%s/%s_%s_%s.tif" % (outdir, tile_prefix, const.ANGLE_VAA_MEAN, R10M)
     if not with_overwrite and file_util.exists(outfile_vaa_mean):
         logger.warning("the target outfile exists, skip. file: %s" % outfile_vaa_mean)
     else:
         logger.info("calculate for vaa_mean: %s" % outfile_vaa_mean)
-        rios_imp.basic.average(vaa_files, outfile_vaa_mean, x_window_size=X_WINDOW_SIZE, y_window_size=Y_WINDOW_SIZE)
+        rios_impl_brdf.average(vaa_files, outfile_vaa_mean, x_window_size=X_WINDOW_SIZE, y_window_size=Y_WINDOW_SIZE)
 
 
 def main():
