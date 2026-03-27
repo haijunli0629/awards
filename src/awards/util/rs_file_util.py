@@ -270,9 +270,12 @@ class S2CompImgUtil:
 
     @staticmethod
     def parse_comp_interval_suffix(filename):
-        # 51TYN.CF_1_Month.10m.2019.04.B02.tif
+        # S2.51TYN.CF_1_Month.10m.2019.04.B02.tif
         parts = filename.split('.')
-        tmp_suffix = parts[1:]  # suffix -> CF_1_Month.10m.2019.04.B02.tif
+        if filename.startswith("S2.") or filename.startswith("HLS."):
+            tmp_suffix = parts[2:]  # suffix -> CF_1_Month.10m.2019.04.B02.tif
+        else:
+            tmp_suffix = parts[1:]  # suffix -> CF_1_Month.10m.2019.04.B02.tif
         suffix = ".".join(tmp_suffix)
         interval_str = ".".join(parts[3:5])  # year.interval -> 2019.04
         n = len(parts)

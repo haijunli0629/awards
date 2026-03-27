@@ -14,7 +14,7 @@ from mpi4py import MPI
 from mpi4py.util import pkl5
 
 from awards.common import const, yml_logging
-from awards.postprocess.core.mpi import _mpi_linear_gap_fill
+from awards.postprocess.s2 import mpi_linear_gap_fill
 from awards.util import args_util, file_util
 
 yml_logging.setup_logging()
@@ -122,7 +122,7 @@ def main():
     if nodata is None:
         nodata = 0
     band_list = args_util.determine_s2_band_list(band_list, with_nbar)
-    _mpi_linear_gap_fill.do(indir, resolution, band_list, year, nodata, frequency, outdir, nth_of_frequencies,
+    mpi_linear_gap_fill.do(indir, resolution, band_list, year, nodata, frequency, outdir, nth_of_frequencies,
        batch_size_in_height, batch_size_in_width, with_overwrite, with_individual_meta)
 
 

@@ -45,7 +45,7 @@ final composite value
 
 
 def get_band_files(sat: Satellite, base_indir, base_outdir, deg_tile: str, utm_tiles, band, year, nth,
-                   composite: Composite, with_overwrite=False):
+                   composite: Composite, rule="10d.10m", with_overwrite=False):
     comp_img_util = CompImgUtil(sat)
     # HLS.C30.S23W059.CF_1_Week.2021.16.Nnir.tif
     if sat == Satellite.HLS:
@@ -53,7 +53,7 @@ def get_band_files(sat: Satellite, base_indir, base_outdir, deg_tile: str, utm_t
     else:
         base_prefix = f"{sat.name}"
     comp_rule = composite.rule.name
-    outdir = f"{base_outdir}/{deg_tile}/{comp_rule}"
+    outdir = f"{base_outdir}/{deg_tile}/{rule}"
 
     is_skip = False
     band_files = []
@@ -64,7 +64,7 @@ def get_band_files(sat: Satellite, base_indir, base_outdir, deg_tile: str, utm_t
     # s2: /gpfs/glad1/Haijun/data/sentinel-2/chn/2019.med.nir.comp.fill.geo.deg/part-01/N31E104/1m.10m
     # S2: 30NXM.CF_10_Day.10m.2023.01.AllObs.tif
     # HLS: /gpfs/glad1/Haijun/data/HLS.out/C30/2021/22/K/F/V/CF_1_Week/HLS.C30.T22KFV.CF_1_Week.2021.16.Red.tif
-    indir = f"{base_indir}/{subpath}/{comp_rule}"
+    indir = f"{base_indir}/{subpath}/{rule}"
     # 51TYN.CF_1_Month.10m.2019.04.B02.tif
     if sat == Satellite.HLS:
         base_with_nth = f"{base_prefix}.T{tile}.{comp_rule}.{year}.{nth:02d}"
@@ -86,7 +86,7 @@ def get_band_files(sat: Satellite, base_indir, base_outdir, deg_tile: str, utm_t
         subpath = comp_img_util.build_path(sensor="", year="", tile=tile)
         # s2: /gpfs/glad1/Haijun/data/sentinel-2/chn/2019.med.nir.comp.fill.geo.deg/part-01/N31E104/1m.10m
         # HLS: /gpfs/glad1/Haijun/data/HLS.out/C30/2021/22/K/F/V/CF_1_Week/HLS.C30.T22KFV.CF_1_Week.2021.16.Red.tif
-        indir = f"{base_indir}/{subpath}/{comp_rule}"
+        indir = f"{base_indir}/{subpath}/{rule}"
         # 51TYN.CF_1_Month.10m.2019.04.B02.tif
         # base_with_nth = f"{base_prefix}.T{tile}.{comp_rule}.{year}.{nth:02d}"
         if sat == Satellite.HLS:
@@ -99,7 +99,7 @@ def get_band_files(sat: Satellite, base_indir, base_outdir, deg_tile: str, utm_t
 
 
 def do(sat: Satellite, base_indir, base_outdir, deg_tile: str, deg_tile_shp, utm_tiles, band_list, year,
-       composite: Composite, resolution, with_overwrite=False, batch_size_in_height=None, batch_size_in_width=None,
+       composite: Composite, rule, resolution, with_overwrite=False, batch_size_in_height=None, batch_size_in_width=None,
        nth_of_frequencies=None):
     comp_cnt = composite.rule.cnt
     comp_range = range(1, comp_cnt + 1)
@@ -125,7 +125,7 @@ def do(sat: Satellite, base_indir, base_outdir, deg_tile: str, deg_tile_shp, utm
             outfile = None
             if rank == ROOT:
                 is_skip, band_files, outfile = get_band_files(sat, base_indir, base_outdir, deg_tile, utm_tiles,
-                                                              band, year, i, composite, with_overwrite)
+                                                              band, year, i, composite, rule, with_overwrite)
             is_skip = comm.bcast(is_skip, root=ROOT)
             band_files = comm.bcast(band_files, root=ROOT)
             outfile = comm.bcast(outfile, root=ROOT)
@@ -301,7 +301,7 @@ def do_parallel(sat, year, csv_file, base_indir, base_outdir, comp_rule, deg_til
         comp_freq = CompositeFrequency(comp_rule)  # CF_1_Week
     else:
         raise ValueError(f"unknown sat: {sat}")
-    # composite = MeanComposite(comp_freq, invalid_data=nodata)
+    
     composite = NthMaxComposite(comp_freq, invalid_data=nodata, nth=1)  # use max value for all/valid observations count
     do(sat, base_indir, base_outdir, deg_tile, deg_tile_shp, utm_tiles, band_list, year,
-       composite, resolution, with_overwrite, batch_size_in_height, batch_size_in_width, nth_of_frequencies)
+       composite, comp_rule, resolution, with_overwrite, batch_size_in_height, batch_size_in_width, nth_of_frequencies)

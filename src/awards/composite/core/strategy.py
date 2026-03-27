@@ -280,7 +280,7 @@ class NthMaxComposite(Composite):
         col_cnt = df.shape[1]
         if self.nth > df.shape[1]:
             raise ValueError("invalid nth (%s), only %s column in df" % (self.nth, col_cnt))
-        df_valid = df.replace(self.invalid_data, np.NINF)
+        df_valid = df.replace(self.invalid_data, -np.inf)
         arr_sort = -np.sort(-df_valid.values)  # sorted columns on the row-basis, descending
         arr_argsort = df_valid.values.argsort(1)  # column index sorted
 
@@ -291,7 +291,7 @@ class NthMaxComposite(Composite):
         df_stat = pd.DataFrame()
         df_stat[val_col_name] = arr_sort[:, tgt_idx]
         df_stat[col_col_name] = df_valid.columns[arr_argsort[:, tgt_idx]]
-        df_stat.replace(np.NINF, self.fill_val, inplace=True)
+        df_stat.replace(-np.inf, self.fill_val, inplace=True)
 
         arr_comp = df_stat[val_col_name].to_numpy().astype(dtype)
         arr_idx = df_stat[col_col_name]

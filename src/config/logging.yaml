@@ -64,7 +64,7 @@ handlers:
 # Root controls everyone else (third-party libs)
 root:
   level: WARNING
-  handlers: [console, debug_file_handler, info_file_handler, warn_file_handler, error_file_handler]
+  handlers: []
 
 loggers:
   awards:
