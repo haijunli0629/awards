@@ -37,6 +37,42 @@ def stretch(arr, pmin=2, pmax=98):
     return np.clip(out, 0, 1)
 
 
+def plot_false_color(r_path, g_path, b_path, title=""):
+    logger.info(f"r_path: {r_path}")
+    logger.info(f"g_path: {g_path}")
+    logger.info(f"b_path: {b_path}")
+
+    with rasterio.open(r_path) as src:
+        r = src.read(1)
+
+    with rasterio.open(g_path) as src:
+        g = src.read(1)
+
+    with rasterio.open(b_path) as src:
+        b = src.read(1)
+        
+    # True color (R, G, B)
+    rgb = np.dstack([
+        stretch(r),
+        stretch(g),
+        stretch(b)
+    ])
+
+    # Plot
+    ncols = 1
+    fig, axes = plt.subplots(1, ncols, figsize=(12, 6))
+
+    if ncols == 1:
+        axes = [axes]
+
+    axes[0].imshow(rgb)
+    axes[0].set_title(title)
+    axes[0].axis("off")
+
+    plt.tight_layout()
+    plt.show()
+
+
 def plot_true_false_color(r_path, g_path, b_path, nir_path=None, title=""):
     logger.info(f"r_path: {r_path}")
     logger.info(f"g_path: {g_path}")
