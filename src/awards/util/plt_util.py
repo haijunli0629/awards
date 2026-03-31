@@ -7,22 +7,41 @@
 #
 
 # Helper functions
+import logging
+
 import matplotlib.pyplot as plt
 import numpy as np
 import rasterio
 from matplotlib.colors import BoundaryNorm
 
+logger = logging.getLogger(__name__)
 
 def stretch(arr, pmin=2, pmax=98):
     arr = arr.astype(np.float32)
+
+    # Mask invalid values
+    mask = (arr == 0) | (arr == -32768)
+    arr[mask] = np.nan
+
+    # Compute percentiles ignoring NaNs
     vmin, vmax = np.nanpercentile(arr, (pmin, pmax))
+
     if vmax == vmin:
         return np.zeros_like(arr, dtype=np.float32)
+
     out = (arr - vmin) / (vmax - vmin)
+
+    # Optional: keep masked values as 0 (or np.nan if you prefer)
+    out[mask] = 0  
+
     return np.clip(out, 0, 1)
 
 
 def plot_true_false_color(r_path, g_path, b_path, nir_path=None, title=""):
+    logger.info(f"r_path: {r_path}")
+    logger.info(f"g_path: {g_path}")
+    logger.info(f"b_path: {b_path}")
+    logger.info(f"nir_path: {nir_path}")
     if nir_path is not None:
         with rasterio.open(nir_path) as src:
             nir = src.read(1)

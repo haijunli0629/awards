@@ -68,12 +68,10 @@ def do(sat: Satellite, base_indir, base_outdir, deg_tile: str, deg_tile_shp, utm
                                    comp_rule,
                                    with_overwrite,
                                    with_individual_meta=True)
-            if len(all_band_files) == 0:
-                logger.warning("all_band_files is empty after filtering, all should have been processed earlier.")
-                return
-
-            example_file = all_band_files[0]
-            info = ImgBasicInfo(example_file)
+            
+            if len(all_band_files) > 0:
+                example_file = all_band_files[0]
+                info = ImgBasicInfo(example_file)
         except Exception as e:
             logger.error("broadcast exception to all processes...")
             logger.exception(e)

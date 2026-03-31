@@ -238,57 +238,47 @@ def mask_by_qa_df(df: pd.DataFrame, df_qa: pd.DataFrame, qa_clear=const.QA_CLEAR
 
 
 @nb.jit(nopython=True, cache=True)
-def replace_1d(arr, tgt_vals: List, replace_val):
+def replace_1d(arr, tgt_vals, replace_val):
     n_row = len(arr)
-    # array has to be float type to be assigned as NaN values
-    # out_arr = np.empty((n_row,), dtype=np.float64)
     out_arr = arr.copy().astype(np.float64)
-    if (replace_val is not None) and (not math.isnan(replace_val)):
+
+    if replace_val is not None:
         for tgt_val in tgt_vals:
-            # if math.isnan(tgt_val):
-            if tgt_val is None or (isinstance(tgt_val, float) and math.isnan(tgt_val)):
+            if isinstance(tgt_val, float) and math.isnan(tgt_val):
                 for i in range(n_row):
-                    val = out_arr[i]
-                    if math.isnan(val):
+                    if math.isnan(out_arr[i]):
                         out_arr[i] = replace_val
-                    else:
-                        out_arr[i] = val
             else:
                 for i in range(n_row):
-                    val = out_arr[i]
-                    if val == tgt_val:
+                    if out_arr[i] == tgt_val:
                         out_arr[i] = replace_val
-                    else:
-                        out_arr[i] = val
 
     return out_arr
 
 
 @nb.jit(nopython=True, cache=True)
-def replace(arr, tgt_vals: List, replace_val):
-    (n_row, n_col) = arr.shape
-    # array has to be float type to be assigned as NaN values
-    # out_arr = np.empty((n_row, n_col), dtype=np.float64)
+def replace(arr, tgt_vals, replace_val):
+    n_row, n_col = arr.shape
     out_arr = arr.copy().astype(np.float64)
+
     if tgt_vals is not None:
-        for tgt_val in tgt_vals:
-            # if tgt_val == 'None' or math.isnan(tgt_val):  # cannot compare by "==" if value is NaN
-            if tgt_val is None or (isinstance(tgt_val, float) and math.isnan(tgt_val)):
-                for i in range(0, n_row):
-                    for j in range(0, n_col):
-                        val = out_arr[i][j]
-                        if math.isnan(val):
-                            out_arr[i][j] = replace_val
-                        else:
-                            out_arr[i][j] = val
+        for k in range(len(tgt_vals)):
+            tgt_val = tgt_vals[k]
+
+            # replace NaN values
+            if np.isnan(tgt_val):
+                for i in range(n_row):
+                    for j in range(n_col):
+                        if np.isnan(out_arr[i, j]):
+                            out_arr[i, j] = replace_val
+
+            # replace normal values
             else:
-                for i in range(0, n_row):
-                    for j in range(0, n_col):
-                        val = out_arr[i][j]
-                        if val == tgt_val:
-                            out_arr[i][j] = replace_val
-                        else:
-                            out_arr[i][j] = val
+                for i in range(n_row):
+                    for j in range(n_col):
+                        if out_arr[i, j] == tgt_val:
+                            out_arr[i, j] = replace_val
+
     return out_arr
 
 

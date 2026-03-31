@@ -149,14 +149,14 @@ def process_single_band(sat: Satellite, indir, resolution, band_name,
                                 out_meta_idx, out_meta_doy, with_overwrite)
 
 
-def do(indir, resolution, band_list, year, nodata, frequency, outdir, nth_of_frequencies,
+def do(indir, resolution, band_list, year, nodata_list, frequency, outdir, nth_of_frequencies,
        batch_size_in_height, batch_size_in_width,
        with_overwrite=False, with_individual_meta=False):
     comp_freq = FREQUENCY_DICT[frequency]
     if comp_freq is None:
         raise ValueError("unsupported frequency: %s \n %s" % frequency, const.COMPOSITE_FREQUENCY_USAGE)
 
-    composite = Composite(comp_freq, invalid_data=[nodata])
+    composite = Composite(comp_freq, invalid_data=nodata_list)
 
     for band in band_list:
         try:

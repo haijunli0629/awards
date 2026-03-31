@@ -301,6 +301,8 @@ def do_parallel(sat, year, csv_file, base_indir, base_outdir, comp_rule, deg_til
         comp_freq = CompositeFrequency(comp_rule)  # CF_1_Week
     else:
         raise ValueError(f"unknown sat: {sat}")
+
+    file_util.mkdir(base_outdir)
     
     composite = NthMaxComposite(comp_freq, invalid_data=nodata, nth=1)  # use max value for all/valid observations count
     do(sat, base_indir, base_outdir, deg_tile, deg_tile_shp, utm_tiles, band_list, year,
