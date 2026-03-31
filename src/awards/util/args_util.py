@@ -94,7 +94,7 @@ def add_arg_for_delete(parser):
     parser.add_argument("--with-delete",
                         dest="with_delete",
                         action='store_true',
-                        help="whether to delete all iter-mediate files, default is False")
+                        help="whether to delete all inter-mediate files, default is False")
     return parser
 
 

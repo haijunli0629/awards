@@ -54,7 +54,8 @@ def main():
     cloud_cover = args.cloud_cover
 
     tiles_list = args_util.determine_tiles_list(tiles_list, tiles_conf)
-    csde.query(start_date, end_date, tiles_list, level, cloud_cover, outcsv)
+    csde.query(tiles=tiles_list, start_date=start_date, end_date=end_date, 
+        product_type=level, max_cloud=cloud_cover, outcsv=outcsv)
 
 
 if __name__ == '__main__':

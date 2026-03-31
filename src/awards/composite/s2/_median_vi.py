@@ -12,7 +12,7 @@ from datetime import datetime
 
 from awards.common import const
 from awards.composite.core.strategy import MedianComposite, MetaComposite
-from awards.composite.s2.basic import mpi_band_basic_comp, mpi_band_meta_comp
+from awards.composite.s2 import mpi_band_basic_comp, mpi_band_meta_comp
 from awards.util import args_util, comp_util, file_util
 
 logger = logging.getLogger(__name__)

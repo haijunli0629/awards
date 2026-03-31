@@ -137,6 +137,12 @@ def process_single_band(sat: Satellite, indir, resolution, band_name,
         outfile, out_meta_idx, out_meta_doy, meta_granule = CompImgUtil._gen_related_filepaths(
             outdir, basename, suffix, with_individual_meta)
 
+        # copy meta granule if source file exist
+        granule_filename = file_util.get_filename_in_path(meta_granule)
+        in_granule = f"{indir}/{granule_filename}"
+        if file_util.exists(in_granule) and not file_util.exists(meta_granule):
+            file_util.cp(in_granule, meta_granule)
+
         if not with_overwrite:
             if file_util.exists(outfile) and file_util.exists(out_meta_idx) and file_util.exists(out_meta_doy):
                 logger.warning(f"all outputs exist, skip. outfile: {outfile}")
