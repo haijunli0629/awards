@@ -235,3 +235,8 @@ core.[0-9]*
 */.git
 
 .idea/
+*/.git
+.vscode/
+
+data/
+data/*
