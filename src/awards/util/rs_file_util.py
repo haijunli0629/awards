@@ -12,6 +12,7 @@ import pathlib
 import re
 import xml.etree.ElementTree as ET
 from collections import defaultdict
+from pathlib import Path
 from typing import List
 from xml.dom.minidom import parse
 
@@ -697,6 +698,92 @@ class HlsDirUtil:
                 freq == CompositeFrequency.CF_10_Day or \
                 freq == CompositeFrequency.CF_1_Week:
             return HlsDirUtil.list_by_comp_rule(infiles, comp_rule, nth)
+
+    @staticmethod
+    def normalize_tile(tile: str) -> str:
+        """
+        Normalize '14TNL' or 'T14TNL' -> 'T14TNL'
+        """
+        tile = str(tile).strip().upper()
+        if not tile:
+            raise ValueError("Tile ID cannot be empty.")
+        return tile if tile.startswith("T") else f"T{tile}"
+
+    @staticmethod
+    def split_tile(tile: str) -> dict:
+        """
+        Split 'T14TNL' into:
+        zone='14', lat_band='T', grid1='N', grid2='L'
+        """
+        m = re.match(r"^T(\d{2})([A-Z])([A-Z])([A-Z])$", tile)
+        if not m:
+            raise ValueError(f"Invalid HLS tile: {tile}")
+        zone, lat_band, grid1, grid2 = m.groups()
+        return {
+            "zone": zone,
+            "lat_band": lat_band,
+            "grid1": grid1,
+            "grid2": grid2,
+        }
+    
+    @staticmethod
+    def parse_filename(filename: str) -> dict:
+        """
+        Parse filenames like:
+        HLS.S30.T14TNL.2025184T172110.v2.0.B04.tif
+        HLS.L30.T14TNL.2025184T172110.v2.0.Fmask.tif
+        """
+        pattern = re.compile(
+            r"^(HLS\.(S30|L30))\.(T[0-9]{2}[A-Z]{3})\."
+            r"(\d{7}T\d{6})\.(v\d+\.\d+)\.([^.]+)\.([^.]+)$"
+        )
+        m = pattern.match(filename)
+        if not m:
+            return {
+                "product_code": None,
+                "product": None,
+                "tile": None,
+                "sensing_time_raw": None,
+                "version_tag": None,
+                "band": None,
+                "ext": None,
+            }
+
+        product_code, product, tile, sensing_time_raw, version_tag, band, ext = m.groups()
+        return {
+            "product_code": product_code,   # HLS.S30 / HLS.L30
+            "product": product,             # S30 / L30
+            "tile": tile,                   # T14TNL
+            "sensing_time_raw": sensing_time_raw,
+            "version_tag": version_tag,     # v2.0
+            "band": band,                   # B04 / Fmask / ...
+            "ext": ext,                     # tif
+        }
+
+    @staticmethod
+    def build_output_path(out_dir: str | Path,
+        product: str, tile: str, time_start: str, filename: str) -> Path:
+        """
+        Build:
+        {out_dir}/{product}/{year}/{zone}/{lat_band}/{grid1}/{grid2}/{filename}
+
+        Example:
+        out_dir/L30/2025/14/T/N/L/HLS.L30.T14TNL.2025184T172110.v2.0.B04.tif
+        """
+        out_dir = Path(out_dir)
+        tile_parts = HlsDirUtil.split_tile(tile)
+        year = pd.to_datetime(time_start).year
+
+        return (
+            out_dir
+            / product
+            / str(year)
+            / tile_parts["zone"]
+            / tile_parts["lat_band"]
+            / tile_parts["grid1"]
+            / tile_parts["grid2"]
+            / filename
+        )
 
 
 class HlsImgUtil:

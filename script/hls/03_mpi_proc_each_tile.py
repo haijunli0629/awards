@@ -20,7 +20,7 @@ from mpi4py.util import pkl5
 from awards.common import const, yml_logging
 from awards.common.const import Sensor
 from awards.hls.entity import HlsDir
-from awards.hls.preprocess.one_dir import process_one_dir
+from awards.hls.preprocess import process_one_dir
 from awards.util import args_util, file_util, mpi_util
 from awards.util.rs_file_util import HlsDirUtil
 

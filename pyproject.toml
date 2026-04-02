@@ -36,6 +36,8 @@ dependencies = [
     "envyaml",
     "geographiclib",
     "rios",
+    "earthaccess",
+    "requests",
 ]
 
 [tool.setuptools.packages.find]

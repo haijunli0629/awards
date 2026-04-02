@@ -240,3 +240,5 @@ core.[0-9]*
 
 data/
 data/*
+
+.netrc

@@ -8,11 +8,13 @@
 
 # Helper functions
 import logging
+import math
 
 import matplotlib.pyplot as plt
 import numpy as np
 import rasterio
-from matplotlib.colors import BoundaryNorm
+from matplotlib.colors import BoundaryNorm, ListedColormap
+from matplotlib.patches import Patch
 
 logger = logging.getLogger(__name__)
 
@@ -20,7 +22,7 @@ def stretch(arr, pmin=2, pmax=98):
     arr = arr.astype(np.float32)
 
     # Mask invalid values
-    mask = (arr == 0) | (arr == -32768)
+    mask = (arr == 0) | (arr == -32768) | (arr < 0)
     arr[mask] = np.nan
 
     # Compute percentiles ignoring NaNs
@@ -157,4 +159,147 @@ def plot_obs_cnts(tif_path, title="", label=""):
     plt.title(title)
     plt.axis("off")
     plt.show()
-    
+
+
+def plt_doy(
+    granule,
+    bands,
+    doy_paths,
+    ncols=3,
+    cmap_name="viridis",
+    nodata_vals=(0, 255, 65535),
+    vmin=1,
+    vmax=366,
+    n_bins=24,
+    n_legend_bins=8,
+    gap_color="red",
+):
+    """
+    Plot per-pixel DOY rasters using discrete colors and a patch legend.
+
+    Parameters
+    ----------
+    granule : str
+        Granule name for figure title.
+    bands : list[str]
+        Band names, same length as doy_paths.
+    doy_paths : list[str]
+        Paths to DOY rasters, same length as bands.
+    ncols : int
+        Number of subplot columns.
+    cmap_name : str
+        Base matplotlib colormap name used to sample discrete colors.
+    nodata_vals : tuple
+        Values to treat as nodata and mask out.
+    vmin, vmax : int
+        DOY clipping range.
+    n_bins : int
+        Number of discrete DOY color bins.
+    n_legend_bins : int
+        Number of DOY bins to show in the legend.
+    gap_color : str
+        Color for value -1 ("Gap-filled").
+    """
+    if len(bands) != len(doy_paths):
+        raise ValueError("bands and doy_paths must have the same length.")
+    if vmin >= vmax:
+        raise ValueError("vmin must be smaller than vmax.")
+    if n_bins < 1:
+        raise ValueError("n_bins must be >= 1.")
+
+    n = len(bands)
+    nrows = math.ceil(n / ncols)
+
+    # Build discrete colors:
+    # index 0 = gap-filled
+    # indices 1..n_bins = DOY bins
+    base_cmap = plt.get_cmap(cmap_name)
+    doy_colors = base_cmap(np.linspace(0, 1, n_bins))
+    colors = np.vstack([np.array([plt.matplotlib.colors.to_rgba(gap_color)]), doy_colors])
+
+    cmap = ListedColormap(colors)
+    cmap.set_bad("white")
+
+    # Norm for remapped indices 0..n_bins
+    boundaries = np.arange(-0.5, n_bins + 1.5, 1)
+    norm = BoundaryNorm(boundaries, cmap.N)
+
+    fig, axes = plt.subplots(
+        nrows,
+        ncols,
+        figsize=(4.5 * ncols, 4.2 * nrows),
+    )
+    axes = np.atleast_1d(axes).ravel()
+
+    for ax, band, path in zip(axes, bands, doy_paths):
+        with rasterio.open(path) as src:
+            arr = src.read(1).astype(np.float32)
+            src_nodata = src.nodata
+
+        # Mask invalid values, but keep -1 as a valid special class
+        mask = np.zeros(arr.shape, dtype=bool)
+
+        if src_nodata is not None:
+            mask |= (arr == src_nodata)
+
+        for v in nodata_vals:
+            if v != -1:
+                mask |= (arr == v)
+
+        # mask anything outside accepted range except -1
+        mask |= ((arr < -1) | (arr > 366))
+
+        # Remap:
+        # -1 -> 0
+        # clipped DOY -> 1..n_bins
+        arr_idx = np.zeros(arr.shape, dtype=np.int16)
+
+        gap = (arr == -1)
+        arr_idx[gap] = 0
+
+        valid = (~mask) & (~gap)
+        if np.any(valid):
+            arr_clip = np.clip(arr[valid], vmin, vmax)
+            scaled = (arr_clip - vmin) / (vmax - vmin)
+            bins = np.floor(scaled * n_bins).astype(int)
+            bins = np.clip(bins, 0, n_bins - 1)
+            arr_idx[valid] = bins + 1
+
+        arr_plot = np.ma.masked_where(mask, arr_idx)
+
+        ax.imshow(arr_plot, cmap=cmap, norm=norm)
+        ax.set_title(f"{band}")
+        ax.axis("off")
+
+    for ax in axes[n:]:
+        ax.axis("off")
+
+    # Build discrete legend patches
+    legend_elements = [
+        Patch(facecolor=colors[0], edgecolor="black", label="Gap-filled")
+    ]
+
+    # choose a subset of DOY bins for legend
+    legend_bin_ids = np.linspace(1, n_bins, min(n_legend_bins, n_bins), dtype=int)
+
+    bin_edges = np.linspace(vmin, vmax, n_bins + 1)
+    for idx in legend_bin_ids:
+        start = int(round(bin_edges[idx - 1]))
+        end = int(round(bin_edges[idx]))
+        # label = f"{start}–{end}"
+        label = f"{start}"
+        legend_elements.append(
+            Patch(facecolor=colors[idx], edgecolor="black", label=label)
+        )
+
+    fig.legend(
+        handles=legend_elements,
+        loc="center right",
+        title="Day of Year",
+        frameon=True,
+    )
+
+    fig.subplots_adjust(right=0.84, top=0.90)
+    fig.suptitle(f"{granule} Per-pixel DOY", fontsize=14)
+    plt.show()
+
