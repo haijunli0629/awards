@@ -33,8 +33,9 @@ def do(utm_tiles, start_date, end_date, out_dir, product="both", download=True):
     output_csv = f"{out_dir}/download_results.csv"
     df.to_csv(output_csv, index=False)
 
-    logger.info("Filtered granules:", len(granules))
-    logger.info("Files:", len(df))
+    logger.info(f"Results saved: {output_csv}")
+    logger.info(f"Filtered granules: {len(granules)}")
+    logger.info(f"Files: {len(df)}")
 
 
 def main():
@@ -45,7 +46,6 @@ def main():
                         required=True)
     parser.add_argument("-p",
                         "--product",
-                        nargs='+',
                         required=False,
                         default="both",
                         help="product, 'S30', 'L30', or 'both', default: both")
