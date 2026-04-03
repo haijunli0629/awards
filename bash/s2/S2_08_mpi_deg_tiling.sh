@@ -6,7 +6,7 @@ cur_dir="$( cd -- "$(dirname "$0")" >/dev/null 2>&1 ; pwd -P )"
 
 # configuration
 # to demonstrate, we only process one tile here, but you can easily modify the code to process other tiles
-tile="N40W100"  # "14TMK" "14TML" "14TNK" "14TNL"
+tile="N40W100"  
 
 # composite freq and res
 freq=10d  # 10 days

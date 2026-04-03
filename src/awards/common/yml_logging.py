@@ -8,18 +8,23 @@
 
 import logging.config
 import os
+from pathlib import Path
 
 import coloredlogs
 from envyaml import EnvYAML
 
-CURRENT_DIR = os.path.dirname(os.path.abspath(__file__))
-LOGGING_CFG = CURRENT_DIR + '/../../config/logging.yaml'
-LOG_DIR = CURRENT_DIR + "/../../../log"
-if not os.path.exists(LOG_DIR):
-    os.makedirs(LOG_DIR, exist_ok=True)
+ROOT = Path(__file__).parents[3]  # project root
 
-print(f"initial LOG_DIR: {LOG_DIR}")
+PATH_LOGGING_CFG = ROOT / "src" / "config" / "logging.yaml"
+PATH_LOG_DIR = ROOT / "log"
+PATH_LOG_DIR.mkdir(parents=True, exist_ok=True)
+
+LOG_DIR = str(PATH_LOG_DIR)
+LOGGING_CFG = str(PATH_LOGGING_CFG)
+
 os.environ["LOG_DIR"] = LOG_DIR
+
+print(f"Init logging config: {PATH_LOGGING_CFG.relative_to(ROOT)}, log_dir: {PATH_LOG_DIR.relative_to(ROOT)}")
 
 
 def setup_logging(default_path=LOGGING_CFG, default_level=logging.INFO, env_key='LOG_CFG'):

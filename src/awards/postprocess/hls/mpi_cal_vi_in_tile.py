@@ -12,12 +12,14 @@ import logging
 import sys
 from datetime import datetime
 
+import numpy as np
 from mpi4py import MPI
 from mpi4py.util import pkl5
 
 from awards.common import const, yml_logging
 from awards.common.img import HlsBandImgSpace
-from awards.util import args_util, file_util
+from awards.composite.core.strategy import Composite
+from awards.util import args_util, comp_util, mpi_util
 from awards.vi import vi_common
 
 yml_logging.setup_logging()
@@ -31,20 +33,31 @@ ROOT = 0
 logger.info("rank: %s/%s, pname: %s" % (rank, rank_size, pname))
 
 
-def do_parallel(indir, outdir, tile, year, vi_list, with_overwrite):
-    logger.info(f"indir: {indir}, outdir: {outdir}, tile: {tile}, vi: {vi_list}")
-    nnir_files = sorted(file_util.list_files(indir, "Nnir.tif"))
-    n = len(nnir_files)
-    # HLS.D30.N34W117.2024.003.Nnir.tif
-    basename = f"HLS.D30.{tile}.{year}"
-    success = True
-    tile_dir = indir
-    for i, nnir_file in enumerate(nnir_files):
-        filename = file_util.get_filename_in_path(nnir_file)
-        doy = filename.split(".")[4]
-        prefix = f"{basename}.{doy}."
-        logger.info(f"{i+1}/{n}: prefix: {prefix}")
+def run_batch(base_indir, base_outdir, tile, composite: Composite, year, nth_of_frequencies, vi_list,
+              with_overwrite=False):
+    comp_name = composite.rule.name
+    comp_range = comp_util.get_composite_range(composite, nth_of_frequencies)
 
+    tile_dir = "%s/%s/%s" % (base_indir, tile, comp_name)
+    tile_outdir = "%s/%s/%s" % (base_outdir, tile, comp_name)
+    # HLS.C30.S28W059.CF_10_Day.2022.11.Red.tif
+    basename = f"HLS.C30.{tile}.{comp_name}.{year}"
+
+    # split tasks in MPI
+    arr_comp_range = np.asarray(comp_range)
+    total_cnt = len(arr_comp_range)  # number of batches
+    arr_cur_comp_range = mpi_util.cal_sub_arr_in_rank(total_cnt, rank_size, rank, arr_comp_range)
+    logger.info("rank: %s, arr_comp_range: %s, arr_cur_comp_range: %s" % (rank, arr_comp_range, arr_cur_comp_range))
+
+    success = True
+    cur_cnt = len(arr_cur_comp_range)
+    i = 0
+    for nth in arr_cur_comp_range:
+        i += 1
+        # N51E121.CF_1_Month.10m.2019.04.B02.tif
+        # 17TQF.CF_1_Month.10m.2019.06.NBAR_B12.tif
+        prefix = "%s.%02d." % (basename, nth)
+        logger.info("rank: %s, %s/%s in arr_cur_comp_range, prefix: %s" % (rank, i, cur_cnt, prefix))
         blue = "%s/%s%s.tif" % (tile_dir, prefix, const.HLS_SR_BLUE)
         green = "%s/%s%s.tif" % (tile_dir, prefix, const.HLS_SR_GREEN)
         red = "%s/%s%s.tif" % (tile_dir, prefix, const.HLS_SR_RED)
@@ -59,8 +72,14 @@ def do_parallel(indir, outdir, tile, year, vi_list, with_overwrite):
         tir2 = "%s/%s%s.tif" % (tile_dir, prefix, const.HLS_SR_TIR2)
         img_space = HlsBandImgSpace(blue=blue, green=green, red=red, re1=re1, re2=re2, re3=re3, nir=nir,
                                     nnir=nnir, swir1=swir1, swir2=swir2, tir1=tir1, tir2=tir2)
-        success &= vi_common.cal_vi(img_space, vi_list, outdir, prefix,
+        success &= vi_common.cal_vi(img_space, vi_list, tile_outdir, prefix,
                                     with_overwrite=with_overwrite, with_nnir_calc=True)
+
+
+def do_parallel(base_indir, base_outdir, tile, year, frequency, nth_of_frequencies, vi_list, with_overwrite):
+    comp_freq = comp_util.get_composite_frequency_by_str(frequency)
+    composite = Composite(comp_freq)
+    run_batch(base_indir, base_outdir, tile, composite, year, nth_of_frequencies, vi_list, with_overwrite)
 
 
 def add_parser():
@@ -77,9 +96,20 @@ def add_parser():
                         "--tile",
                         required=True,
                         help="degree tile name, for example: n46e126")
+    parser.add_argument('-f',
+                        '--frequency',
+                        help=const.COMPOSITE_FREQUENCY_USAGE,
+                        required=True)
     parser.add_argument('-y',
                         '--year',
                         help="year of composite, default is 2019",
+                        required=False)
+    parser.add_argument('-n',
+                        '--nth_of_frequencies',
+                        nargs='+',
+                        type=int,
+                        help="the nth list of frequency to composite, if not provided, we'll composite for all "
+                             "intervals calculated from frequency",
                         required=False)
     args_util.add_arg_for_overwrite(parser)
     parser.add_argument('-vi',
@@ -99,7 +129,9 @@ def main():
     indir = args.indir
     outdir = args.outdir
     tile = args.tile
+    frequency = args.frequency
     year = args.year
+    nth_of_frequencies = args.nth_of_frequencies
     with_overwrite = args.with_overwrite
     vi_list = args.vi_list
 
@@ -111,7 +143,7 @@ def main():
                 raise ValueError("unknown VI: %s, supported band list: %s" % (vi, const.VI_BAND_LIST))
         logger.warning("only cal for VIs: %s" % vi_list)
 
-    do_parallel(indir, outdir, tile, year, vi_list, with_overwrite)
+    do_parallel(indir, outdir, tile, year, frequency, nth_of_frequencies, vi_list, with_overwrite)
 
 
 if __name__ == '__main__':
