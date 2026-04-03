@@ -4,6 +4,7 @@ Automatic Workflow for Analysis Ready Data from Satellite imagery (AWARDS) to pr
 
 ### Supported satellite data
 - Sentinel-2A/2B
+- Harmonized Landsat and Sentinel-2 (HLS)
 
 # Data resource
 - [Sentinel-2 data on Google Cloud Platform (GCP)](https://console.cloud.google.com/storage/browser/gcp-public-data-sentinel-2)
