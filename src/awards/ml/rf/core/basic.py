@@ -14,9 +14,8 @@ from scipy.stats import randint
 from sklearn.ensemble import RandomForestClassifier, RandomForestRegressor
 from sklearn.metrics import accuracy_score, f1_score, make_scorer, precision_score, recall_score
 
-from awards.common import const, yml_logging
+from awards.common import const
 
-yml_logging.setup_logging()
 logger = logging.getLogger(__name__)
 
 SPLIT_PERCENTAGE = 0.3
@@ -24,8 +23,6 @@ RANDOM_STATE = const.RANDOM_STATE
 CV = 5
 NO_CV = [(slice(None), slice(None))]
 N_ITERATION = 50
-COL_TGT = const.COL_TGT
-COL_CAND = "candidate"
 
 # fore regression sampling
 BINS = [0, 0.2, 0.5, 1.0]

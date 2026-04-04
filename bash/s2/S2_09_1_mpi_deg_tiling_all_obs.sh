@@ -34,7 +34,7 @@ batch_size_in_width=1000
 deg_shp_dir="${cur_dir}/../../data/shp/global_1_deg"
 
 # csv file showing the spatiao join relationship between Sentinel-2 tiles and degree tiles
-deg_s2_csv="${cur_dir}/../../data/deg_join_s2_N40W100.csv"
+deg_s2_csv="${cur_dir}/../../config/deg_join_s2_N40W100.csv"
 
 # -------------------------------- run script --------------------------------
 script_dir="${cur_dir}/../../script/s2"

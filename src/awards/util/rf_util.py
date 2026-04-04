@@ -15,8 +15,7 @@ import numpy as np
 import pandas as pd
 import sklearn
 
-from awards.common import const
-from awards.ml.rf.basic import COL_CAND, COL_TGT
+from awards.common.const import COL_CAND, COL_TGT, Zero
 
 logger = logging.getLogger(__name__)
 
@@ -101,7 +100,7 @@ def replace_nodata_with_val(df: pd.DataFrame, nodata_list, new_val=np.nan):
     return df
 
 
-def validate_df_fillnan_with_nodata(df: pd.DataFrame, feat_cols, fill_nan_value=const.Zero, 
+def validate_df_fillnan_with_nodata(df: pd.DataFrame, feat_cols, fill_nan_value=Zero, 
                                     tgt_col=COL_TGT,
                                     candi_col=COL_CAND, nodata_list=None):
     if nodata_list is None:
@@ -142,7 +141,7 @@ def validate_df_fillnan_with_nodata(df: pd.DataFrame, feat_cols, fill_nan_value=
     return df_out
 
 
-def validate_df(df: pd.DataFrame, feat_cols, nodata=const.Zero):
+def validate_df(df: pd.DataFrame, feat_cols, nodata=Zero):
     logger.debug("df all shape: %s" % str(df.shape))
     cnt = len(df)
     df_tgt = df[COL_TGT]
@@ -164,13 +163,13 @@ def validate_df(df: pd.DataFrame, feat_cols, nodata=const.Zero):
     return df
 
 
-def restore_pred(ini_rows, y_pred, y_pred_ini_idx, nodata=const.Zero, dtype=np.int64):
+def restore_pred(ini_rows, y_pred, y_pred_ini_idx, nodata=Zero, dtype=np.int64):
     # write tiff with initial prediction values
     # build index column for predicted array data
     valid_rows = len(y_pred)
     arr_pred_seq_idx = np.arange(start=0, stop=valid_rows, step=1, dtype=np.int64)
     if nodata is None:
-        restored_pred = np.full((ini_rows,), const.Zero, dtype=dtype)
+        restored_pred = np.full((ini_rows,), Zero, dtype=dtype)
     else:
         y_pred[np.isnan(y_pred)] = nodata
         restored_pred = np.full((ini_rows,), nodata, dtype=dtype)

@@ -453,6 +453,7 @@ M_AMP25SMIN = "amp25smin"  # amplitude (amp) between 25p and 2nd min
 # ----------------------------- early season transformer related columns
 # column names
 COL_TGT = "target"
+COL_CAND = "candidate"
 COL_DEM10 = "dem10"
 COL_ASPECT10 = "aspect10"
 COL_SLOPE10 = "slope10"
