@@ -15,13 +15,12 @@ import numpy as np
 import pandas as pd
 from osgeo import gdal
 
-from awards.common import const, gdal_func, yml_logging
+from awards.common import const, gdal_func
 from awards.common.gdal_func import ImgBasicInfo
 from awards.ml.agg.param import AggParameters, AggregateInputData, RfAggregateImg
 from awards.util import args_util, file_util
 
-yml_logging.setup_logging()
-logger = logging.getLogger("main")
+logger = logging.getLogger(__name__)
 gdal.UseExceptions()
 IN_NODATA = 0
 OUT_NODATA = 255

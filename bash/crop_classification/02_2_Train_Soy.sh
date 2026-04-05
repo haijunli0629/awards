@@ -5,7 +5,7 @@ cur_dir="$( cd -- "$(dirname "$0")" >/dev/null 2>&1 ; pwd -P )"
 
 # configuration
 
-data_dir="../../data"
+data_dir="${cur_dir}/../../data"
 
 pos_pct=0.0008
 

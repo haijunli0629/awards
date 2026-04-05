@@ -26,8 +26,7 @@ from awards.ml.agg.aggregate import COL_MASK, COL_PROB, COL_PROB_SE, IS_CHUNK_MO
 from awards.ml.agg.param import AggParameters
 from awards.util import args_util, file_util, mpi_util
 
-yml_logging.setup_logging()
-logger = logging.getLogger("main")
+logger = logging.getLogger(__name__)
 
 # comm = MPI.COMM_WORLD
 comm = pkl5.Intracomm(MPI.COMM_WORLD)

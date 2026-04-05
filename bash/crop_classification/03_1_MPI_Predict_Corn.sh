@@ -13,7 +13,7 @@ model_name="rfc.${clz}"
 
 tile="N40W100"
 
-data_dir="../../data"
+data_dir="${cur_dir}/../../data"
 
 rule="CF_10_Day"
 
