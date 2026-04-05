@@ -28,10 +28,10 @@ batch_size_in_height=2000  # number of rows for each batch, you can adjust it ba
 batch_size_in_width=2000
 
 # 1-degree tile shapefiles for spatial join
-deg_shp_dir="${cur_dir}/../../data/shp/global_1_deg"
+deg_shp_dir="${cur_dir}/../../config/shp"
 
 # csv file showing the spatiao join relationship between Sentinel-2 tiles and degree tiles
-deg_s2_csv="${cur_dir}/../../data/deg_join_s2_N40W100.csv"
+deg_s2_csv="${cur_dir}/../../config/deg_join_s2_N40W100.csv"
 
 # for demonstration, we only process the 4 most commonly used bands, you can easily modify the code to process more bands if needed
 bands=("Blue" "Red" "Green" "Nnir") 

@@ -12,7 +12,7 @@ start_date="2025-07-23"
 
 end_date="2025-07-29"
 
-hls_dir="../../data/hls"
+hls_dir="${cur_dir}/../../data/hls"
 
 product="both" # options: "S30", "L30", "both"
 
