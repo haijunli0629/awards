@@ -3,11 +3,11 @@
 
 import logging
 import os
+import sys
 import time
 from getpass import getpass
 from pathlib import Path
 
-from matplotlib.pylab import tile
 import pandas as pd
 import requests
 from tqdm.auto import tqdm
@@ -29,7 +29,11 @@ TOKEN_URL = "https://identity.dataspace.copernicus.eu/auth/realms/CDSE/protocol/
 CLIENT_ID = "cdse-public"
 
 USERNAME = os.environ.get("CDSE_USERNAME") or input("CDSE username (email): ").strip()
-PWD = os.environ.get("CDSE_PASSWORD") or getpass("CDSE password: ")
+
+if sys.platform == "win32":
+    PWD = os.environ.get("CDSE_PASSWORD") or input("CDSE password (visible): ").strip()
+else:
+    PWD = os.environ.get("CDSE_PASSWORD") or getpass("CDSE password: ")
 
 # If you use 2FA (TOTP), put it here; otherwise leave empty
 # TOTP = os.environ.get("CDSE_TOTP") or input("TOTP (press Enter if none): ").strip()

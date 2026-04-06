@@ -4,7 +4,6 @@
 Automatic Workflow for Analysis Ready Data from Satellite imagery (AWARDS) to process a large amount of satellite data with high efficiency. It has been developing to support wall-to-wall satellite data processing and analysis ready data (ARD) generation.
 
 ## License
-
 This repository is licensed under the Apache License 2.0. This means you are free to use, modify, and distribute the code, including for commercial purposes, as long as you include the original copyright notice and comply with the license terms. The license also provides an explicit grant of patent rights from contributors.
 
 See the [LICENSE](./LICENSE) file for full details.
@@ -26,7 +25,7 @@ See the [LICENSE](./LICENSE) file for full details.
 
 ```bash
 # create the conda environment from yml configuration
-# modify the $prefix and $name in env.yml if needed
+# modify the $name in env.yml if needed
 conda env create -f env.yml --name awards
 ```
 
@@ -53,6 +52,27 @@ python ./setup.py build && python ./setup.py install
 ## Install AWARDS in editable mode
 ```bash
 pip install -e .
+```
+
+## Register the python kernel
+```bash
+python -m ipykernel install --user --name awards --display-name "awards"
+
+# when run the jupyter notebook tutorials, select the "awards" as the python kernel
+```
+
+## Run a test
+```bash
+# when run the jupyter notebook tutorials, select the "awards" as the python kernel
+# if the following works, then the awards module is installed correctly
+
+import logging
+from awards.common import yml_logging
+
+yml_logging.setup_logging()
+logger = logging.getLogger(__name__)
+
+logger.info("test...")
 ```
 
 # Tutorials
