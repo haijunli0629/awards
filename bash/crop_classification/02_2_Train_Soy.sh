@@ -1,5 +1,5 @@
 #!/bin/bash
-# This script runs the Sentinel-2 data query for the specified UTM tiles and date range, and saves the results to a CSV file.
+# train random forest model for soybean (RF-Soy)
 
 cur_dir="$( cd -- "$(dirname "$0")" >/dev/null 2>&1 ; pwd -P )"
 
@@ -17,18 +17,21 @@ mkdir -p $outdir
 
 clz="soy"
 
-# conf="../../config/test.${clz}.met_dem.13-30.ini"
 conf="../../config/${clz}.met_dem.13-30.ini"
 
 in_csv="${outdir}/${tile}.p${pos_pct}.n${neg_pct}.${clz}.csv"
 
 model_name="rfc.${clz}"
 
+# mode parameters
 max_depth=20
 max_features="sqrt"
 min_samples_leaf=5
 min_samples_split=5
 n_estimators=100
+
+# number of processes to run the training job, -1 means using all CPUs;
+# adjust the number if needed
 n_jobs=-1
 
 # -------------------------------- run script --------------------------------

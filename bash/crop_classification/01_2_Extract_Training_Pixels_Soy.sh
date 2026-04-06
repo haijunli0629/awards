@@ -1,6 +1,8 @@
 #!/bin/bash
-# This script runs the Sentinel-2 data query for the specified UTM tiles and date range, and saves the results to a CSV file.
-
+# extract random pixels from reference map (label) and input temporal metrics (features), 
+# and saves the results to 
+#   1. a csv file that could be used as training input directly
+#   2. a geotiff file showing the sampled pixels
 cur_dir="$( cd -- "$(dirname "$0")" >/dev/null 2>&1 ; pwd -P )"
 
 # configuration
@@ -17,6 +19,7 @@ indir_met="${data_dir}/s2/2022.nbar.med.comp.deg.fill.met/2022.13-2022.30/${tile
 year=2022
 
 # percentage of positive and negative samples to generate
+# we use a small fraction to for illustration; you can modify the numbers if needed
 pos_pct=0.0008
 
 neg_pct=0.0002

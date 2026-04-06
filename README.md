@@ -1,67 +1,70 @@
 # AWARDS
-### Automated Workflow for Analysis Ready Data from Satellite imagery
+## Automated Workflow for Analysis Ready Data from Satellite imagery
 Automatic Workflow for Analysis Ready Data from Satellite imagery (AWARDS) to process a large amount of satellite data with high efficiency. It has been developing to support wall-to-wall satellite data processing, ARD generation.
 
-### Supported satellite data
-- Sentinel-2A/2B
-- Harmonized Landsat and Sentinel-2 (HLS)
+# Supported data resource
+- [Sentinel-2 data from Copernicus Data Space Ecosystem (CDSE)](https://dataspace.copernicus.eu/)
+- [HLS data from NASA EarthData](https://www.earthdata.nasa.gov/)
 
-# Data resource
-- [Sentinel-2 data on Google Cloud Platform (GCP)](https://console.cloud.google.com/storage/browser/gcp-public-data-sentinel-2)
-- SQL query for available tiles in index tables
-    - s2 L1C: `bigquery-public-data.cloud_storage_geo_index.sentinel_2_index`
-    - s2 L2A: `bigquery-public-data.cloud_storage_geo_index.sentinel_2_sr_index` 
-    - for Level-2 query, earlier years' data may not exist in the index and not processed on GCP
- - Python library and client for BigQuery
-    - [Authenticating as a service account](https://cloud.google.com/docs/authentication/production)
-    - [Pandas-gbq library](https://pandas-gbq.readthedocs.io/en/latest/)
-
-# Download data from GCP via `gsutil`
-Google-cloud-sdk and gsutil is required to download S2 images from GCP. An login account is also required when initializing after installation.
-- [Install gsutil tools](https://cloud.google.com/storage/docs/gsutil_install#install)
-- [Quick start: using the gsutil tools](https://cloud.google.com/storage/docs/quickstart-gsutil)
-- Google Auth: [stackoverflow.com/questions/28316451/google-cloud-sdk-gcloud-auth-login-gives-me-an-error](https://stackoverflow.com/questions/28316451/google-cloud-sdk-gcloud-auth-login-gives-me-an-error)
-    - `gcloud auth login --no-launch-browser`
-- When the `gcloud auth` fails:
-    - Use `gsutil config -e` by using API-key.json file
-    - How to add a API key: https://cloud.google.com/iam/docs/keys-create-delete
-  
-
-# Python environment for module imports
-The `PYTHONPATH` environment should be set in `~/.bashrc` for python imports
+# Installation (TBD)
 ```bash
-# replace the HOME path as needed
-export PYTHONPATH="${HOME}/awards/python:$PYTHONPATH"
+# install in conda environment
+
+# install via pip
+
+```
+  
+# Development
+## Conda environment setup
+
+```bash
+# create the conda environment from yml configuration
+# modify the $prefix and $name in env.yml if needed
+conda env create -f env.yml --name awards
 ```
 
-# Conda environment
-- All the python scripts are running in a Conda environment of python
-  - Create new environment from existed yml config file (recommended)
-    ```bash
-    # 1. copy the gdal3 yml config file
-    cp env.yml tmp.env.yml
-    
-    # 2. edit the copied file, change the values of settings as needed:
-    #    - name: ${env_name}
-    #    - prefix: ${full_path_of_the_env}
-    
-    # 3. create new environment from yml config file
-    conda env create --name ${env_name} --file=tmp.env.yml
-    ```
-  - Alternative installation
-    ```bash
-    # 1. create env with python3
-    conda create -n awards python=3.10
-    
-    # 2. install packages via conda:
-    conda install -y -c defaults -c conda-forge --file requirements.txt
-    
-    # 3. install packages via pip
-    pip install -r requirements.pip.txt
-    ```
-
-# Other dependencies
-- The following modules of fmask are excluded from 'env.yml' file, and should be installed from source
+## Install Fmask modules
+- The following modules to generate cloud masks from Fmask algorithms (Zhu et al., 2015) excluded from 'env.yml' file, and should be installed from source
   - [py-fmask-ext](https://github.com/haijunli0629/py-fmask-ext)
   - [py-fmask-l2a](https://github.com/haijunli0629/py-fmask-l2a)
+
+Clone these two repositories then run the following scripts to install the modules.
+
+```bash
+# 1. activate the conda environment
+conda activate awards
+
+# 1. install py-fmask-ext
+# after cloning the repository, enter the directory and run the following installation:
+python ./setup.py build && python ./setup.py install 
+
+# 2. install py-fmask-l2a
+# after cloning the repository, enter the directory and run the following installation:
+python ./setup.py build && python ./setup.py install 
+```
+
+## Install AWARDS in editable mode
+```bash
+pip install -e .
+```
+
+# Tutorials
+## Sample data
+Sample data can be downloaded fron Zenodo (TBD)
+
+## Sentinel-2 ARD generation
+- Jupyter notebooks: `jupyter/s2`
+- Python scripts: `script/s2`
+- Bash examples to run the python scripts: `bash/s2`
+
+## HLS ARD generation
+- Jupyter notebooks: `jupyter/hls`
+- Python scripts: `script/hls`
+- Bash examples to run the python scripts: `bash/hls`
+
+## Crop classification using Sentinel-2 ARD and machine learning 
+- Jupyter notebooks: `jupyter/crop_classification`
+- Python scripts: `script/crop_classification`
+- Bash examples to run the python scripts: `bash/crop_classification`
+
 
