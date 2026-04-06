@@ -4,7 +4,8 @@
 cur_dir="$( cd -- "$(dirname "$0")" >/dev/null 2>&1 ; pwd -P )"
 
 # configuration
-utm_tiles=("14TMK" "14TML" "14TNK" "14TNL")
+# utm_tiles=("14TMK" "14TML" "14TNK" "14TNL")
+utm_tiles=("14TNL")
 
 start_date="2022-07-10"
 end_date="2022-07-19"

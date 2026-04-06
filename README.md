@@ -1,6 +1,6 @@
 # AWARDS
 ## Automated Workflow for Analysis Ready Data from Satellite imagery
-Automatic Workflow for Analysis Ready Data from Satellite imagery (AWARDS) to process a large amount of satellite data with high efficiency. It has been developing to support wall-to-wall satellite data processing, ARD generation.
+Automatic Workflow for Analysis Ready Data from Satellite imagery (AWARDS) to process a large amount of satellite data with high efficiency. It has been developing to support wall-to-wall satellite data processing, ARD generation and machine learning applications.
 
 # Supported data resource
 - [Sentinel-2 data from Copernicus Data Space Ecosystem (CDSE)](https://dataspace.copernicus.eu/)
@@ -19,7 +19,7 @@ Automatic Workflow for Analysis Ready Data from Satellite imagery (AWARDS) to pr
 
 ```bash
 # create the conda environment from yml configuration
-# modify the $prefix and $name in env.yml if needed
+# modify the $name in env.yml if needed
 conda env create -f env.yml --name awards
 ```
 
@@ -46,6 +46,27 @@ python ./setup.py build && python ./setup.py install
 ## Install AWARDS in editable mode
 ```bash
 pip install -e .
+```
+
+## Register the python kernel
+```bash
+python -m ipykernel install --user --name awards --display-name "awards"
+
+# when run the jupyter notebook tutorials, select the "awards" as the python kernel
+```
+
+## Run a test
+```bash
+# when run the jupyter notebook tutorials, select the "awards" as the python kernel
+# if the following works, then the awards module is installed correctly
+
+import logging
+from awards.common import yml_logging
+
+yml_logging.setup_logging()
+logger = logging.getLogger(__name__)
+
+logger.info("test...")
 ```
 
 # Tutorials
