@@ -1,6 +1,12 @@
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](./LICENSE)
 # AWARDS
 ## Automated Workflow for Analysis Ready Data from Satellite imagery
+
+<img src="logo.png" alt="Logo" width="800">
+
+Logo created using Google Gemini
+
+## About
 Automatic Workflow for Analysis Ready Data from Satellite imagery (AWARDS) to process a large amount of satellite data with high efficiency. It has been developing to support wall-to-wall satellite data processing and analysis ready data (ARD) generation.
 
 ## License
