@@ -1,6 +1,13 @@
+[![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](./LICENSE)
 # AWARDS
 ## Automated Workflow for Analysis Ready Data from Satellite imagery
-Automatic Workflow for Analysis Ready Data from Satellite imagery (AWARDS) to process a large amount of satellite data with high efficiency. It has been developing to support wall-to-wall satellite data processing, ARD generation.
+Automatic Workflow for Analysis Ready Data from Satellite imagery (AWARDS) to process a large amount of satellite data with high efficiency. It has been developing to support wall-to-wall satellite data processing and analysis ready data (ARD) generation.
+
+## License
+
+This repository is licensed under the Apache License 2.0. This means you are free to use, modify, and distribute the code, including for commercial purposes, as long as you include the original copyright notice and comply with the license terms. The license also provides an explicit grant of patent rights from contributors.
+
+See the [LICENSE](./LICENSE) file for full details.
 
 # Supported data resource
 - [Sentinel-2 data from Copernicus Data Space Ecosystem (CDSE)](https://dataspace.copernicus.eu/)
@@ -50,7 +57,9 @@ pip install -e .
 
 # Tutorials
 ## Sample data
-Sample data can be downloaded fron Zenodo (TBD)
+Sample data can be downloaded fron Zenodo (TBD):
+- Sentinel-2 ARD and 10-m crop classification: [AWARDS Sentinel-2 Analysis Ready Data (ARD) Sample Dataset V1]()
+- HLS ARD: [AWARDS Harmonized Landsat Sentinel-2 (HLS) Analysis Ready Data (ARD) Sample Dataset V1]()
 
 ## Sentinel-2 ARD generation
 - Jupyter notebooks: `jupyter/s2`
