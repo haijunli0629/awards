@@ -1,8 +1,8 @@
-[![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](./LICENSE)
+[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](./LICENSE)
 # AWARDS
 ## Automated Workflow for Analysis Ready Data from Satellite imagery
 
-<img src="logo.png" alt="Logo" width="800">
+<img src="logo.png" alt="Logo" width="750">
 
 Logo created using Google Gemini
 
@@ -10,7 +10,10 @@ Logo created using Google Gemini
 Automatic Workflow for Analysis Ready Data from Satellite imagery (AWARDS) to process a large amount of satellite data with high efficiency. It has been developing to support wall-to-wall satellite data processing and analysis ready data (ARD) generation.
 
 ## License
-This repository is licensed under the Apache License 2.0. This means you are free to use, modify, and distribute the code, including for commercial purposes, as long as you include the original copyright notice and comply with the license terms. The license also provides an explicit grant of patent rights from contributors.
+This repository is licensed under the GNU General Public License v3.0. This means you are free to use, modify, and distribute the code, provided that:
+- You include the original copyright notice and a copy of the license.
+- You disclose the source code of your modifications.
+- Any derivative works or larger projects incorporating this code are also licensed under GPL-3.0 (the "copyleft" requirement).
 
 See the [LICENSE](./LICENSE) file for full details.
 
@@ -83,9 +86,9 @@ logger.info("test...")
 
 # Tutorials
 ## Sample data
-Sample data can be downloaded fron Zenodo (TBD):
-- Sentinel-2 ARD and 10-m crop classification: [AWARDS Sentinel-2 Analysis Ready Data (ARD) Sample Dataset V1]()
-- HLS ARD: [AWARDS Harmonized Landsat Sentinel-2 (HLS) Analysis Ready Data (ARD) Sample Dataset V1]()
+Sample data can be downloaded fron Zenodo:
+- Sentinel-2 ARD and 10-m crop classification: [AWARDS Sentinel-2 Analysis Ready Data (ARD) Sample Dataset V1](https://doi.org/10.5281/zenodo.19430754)
+- HLS ARD: [AWARDS Harmonized Landsat Sentinel-2 (HLS) Analysis Ready Data (ARD) Sample Dataset V1](https://doi.org/10.5281/zenodo.19443402)
 
 ## Sentinel-2 ARD generation
 - Jupyter notebooks: `jupyter/s2`
