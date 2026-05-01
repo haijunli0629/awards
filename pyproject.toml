@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "awards"
-version = "1.0.3"
+version = "1.0.4"
 description = "Automated Workflow for Analysis Ready Data from Satellite imagery"
 authors = [
     { name = "Haijun Li", email = "haijunli@umd.edu" }
