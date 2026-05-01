@@ -21,11 +21,20 @@ See the [LICENSE](./LICENSE) file for full details.
 - [Sentinel-2 data from Copernicus Data Space Ecosystem (CDSE)](https://dataspace.copernicus.eu/)
 - [HLS data from NASA EarthData](https://www.earthdata.nasa.gov/)
 
-# Installation (TBD)
+# Installation
 ```bash
-# install in conda environment
-
 # install via pip
+# 1. create conda environment
+conda create -n my_env -c conda-forge python=3.10 gdal rios rasterio geopandas fiona shapely pyproj mpi4py
+
+# 2. activate
+conda activate my_env
+
+# 3. isntall
+pip install awards
+
+# 4. verify
+python -c "import awards; print(awards.__version__)"
 
 ```
   

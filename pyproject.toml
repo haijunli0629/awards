@@ -1,47 +1,57 @@
 [build-system]
-requires = ["setuptools>=61.0"]
+requires = ["setuptools>=61.0", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "awards"
-version = "1.0.0"
+version = "1.0.1"
 description = "Automated Workflow for Analysis Ready Data from Satellite imagery"
 authors = [
-    { name = "Haijun Li", email = "haijunli@umd.edu"}
+    { name = "Haijun Li", email = "haijunli@umd.edu" }
 ]
 requires-python = ">=3.10"
 readme = "README.md"
 
 dependencies = [
     "coloredlogs",
-    "fiona",
     "lxml",
     "matplotlib",
-    "mpi4py",
     "numba",
     "numpy",
     "pandas",
-    "pip",
     "regex",
     "scikit-image",
     "scikit-learn",
     "scipy",
     "tqdm",
-    "ipykernel",
     "envyaml",
     "geographiclib",
-    "rios",
     "earthaccess",
     "requests",
 ]
 
 [project.optional-dependencies]
 geo = [
-    "gdal",
+    "fiona",
     "rasterio",
     "geopandas",
     "shapely",
     "pyproj",
+]
+
+hpc = [
+    "mpi4py",
+]
+
+dev = [
+    "ipykernel",
+    "ruff",
+    "build",
+    "twine",
+]
+
+all = [
+    "awards[geo,hpc,dev]",
 ]
 
 [tool.setuptools.packages.find]
