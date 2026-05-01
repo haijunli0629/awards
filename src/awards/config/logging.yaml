@@ -68,11 +68,11 @@ root:
 
 loggers:
   awards:
-    level: DEBUG
+    level: INFO
     handlers: [console, debug_file_handler, info_file_handler, warn_file_handler, error_file_handler]
     propagate: false
 
   __main__:
-    level: DEBUG
+    level: INFO
     handlers: [console, debug_file_handler, info_file_handler, warn_file_handler, error_file_handler]
     propagate: false

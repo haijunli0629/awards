@@ -17,7 +17,6 @@ from osgeo import gdal
 
 from awards.common import const, func, yml_logging
 
-yml_logging.setup_logging()
 logger = logging.getLogger(__name__)
 gdal.UseExceptions()
 

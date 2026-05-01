@@ -22,7 +22,6 @@ from awards.composite.core.strategy import Composite
 from awards.util import args_util, comp_util, file_util, mpi_util
 from awards.vi import vi_common
 
-yml_logging.setup_logging()
 logger = logging.getLogger(__name__)
 
 comm = pkl5.Intracomm(MPI.COMM_WORLD)

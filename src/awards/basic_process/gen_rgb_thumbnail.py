@@ -7,18 +7,14 @@
 #
 #
 
-
-
-
 import argparse
 import logging
 import sys
 
-from awards.common import func, gdal_func, yml_logging
+from awards.common import func, gdal_func
 from awards.util import file_util
 from awards.util.rs_file_util import S2SafeDirUtil
 
-yml_logging.setup_logging()
 logger = logging.getLogger(__name__)
 
 

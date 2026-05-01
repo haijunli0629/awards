@@ -57,6 +57,9 @@ all = [
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.package-data]
+awards = ["config/*.yaml"]
+
 [tool.ruff]
 line-length = 120
 

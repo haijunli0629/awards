@@ -13,9 +13,6 @@ import sys
 
 from osgeo import gdal
 
-from awards.common import yml_logging
-
-yml_logging.setup_logging()
 logger = logging.getLogger(__name__)
 FLAG_INVALID = "Invalid"
 

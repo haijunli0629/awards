@@ -9,15 +9,13 @@
 
 
 
-
 import argparse
 import logging
 import sys
 
-from awards.common import const, gdal_func, yml_logging
+from awards.common import const, gdal_func
 from awards.util import args_util, file_util
 
-yml_logging.setup_logging()
 logger = logging.getLogger(__name__)
 
 

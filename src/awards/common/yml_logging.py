@@ -1,80 +1,121 @@
 #!/usr/bin/env python
 # coding: utf-8
-#
-# @author : haijun.li@ttu.edu
-# @created : 2021/4/9, 10:31
-#
-#
 
+import logging
 import logging.config
 import os
+from importlib.resources import files
 from pathlib import Path
 
 import coloredlogs
 from envyaml import EnvYAML
 
-ROOT = Path(__file__).parents[3]  # project root
+_LOGGING_INITIALIZED = False
+_ACTIVE_CONFIG_PATH = None
+_ACTIVE_LOG_DIR = None
 
-PATH_LOGGING_CFG = ROOT / "src" / "config" / "logging.yaml"
-PATH_LOG_DIR = ROOT / "log"
-PATH_LOG_DIR.mkdir(parents=True, exist_ok=True)
+ENV_LOGGING_CFG = "AWARDS_LOGGING_CONFIG"
+ENV_LOG_DIR = "LOG_DIR"
 
-LOG_DIR = str(PATH_LOG_DIR)
-LOGGING_CFG = str(PATH_LOGGING_CFG)
-
-os.environ["LOG_DIR"] = LOG_DIR
-
-print(f"Init logging config: {PATH_LOGGING_CFG.relative_to(ROOT)}, log_dir: {PATH_LOG_DIR.relative_to(ROOT)}")
+DEFAULT_LOG_DIR = "~/awards_log"
+DEFAULT_LOGGING_CFG = "config/logging.yaml"
 
 
-def setup_logging(default_path=LOGGING_CFG, default_level=logging.INFO, env_key='LOG_CFG'):
+def _get_default_logging_config():
+    """Return packaged default logging config."""
+    return files("awards").joinpath(DEFAULT_LOGGING_CFG)
+
+
+def _reset_existing_handlers():
+    """Avoid duplicated log messages in Jupyter or repeated setup calls."""
+    root = logging.getLogger()
+
+    for handler in root.handlers[:]:
+        root.removeHandler(handler)
+        handler.close()
+
+    for name in list(logging.Logger.manager.loggerDict.keys()):
+        logger = logging.getLogger(name)
+        for handler in logger.handlers[:]:
+            logger.removeHandler(handler)
+            handler.close()
+
+
+def _load_envyaml(path):
+    """Load EnvYAML and convert to plain dict."""
+    config = EnvYAML(str(path), strict=False)
+    return {k: config.get(k) for k in config.keys()}
+
+
+def _expand_log_filenames(cfg, log_dir):
+    """Expand $LOG_DIR in file handler paths."""
+    for handler in cfg.get("handlers", {}).values():
+        if isinstance(handler, dict) and "filename" in handler:
+            handler["filename"] = str(handler["filename"]).replace("$LOG_DIR", str(log_dir))
+            handler["filename"] = os.path.expandvars(handler["filename"])
+    return cfg
+
+
+def setup_logging(
+    config_path=None,
+    log_dir=None,
+    default_level=logging.INFO,
+    reset_handlers=True,
+    force=False,
+):
+    global _LOGGING_INITIALIZED, _ACTIVE_CONFIG_PATH, _ACTIVE_LOG_DIR
+
+    if log_dir is None:
+        log_dir = os.getenv(ENV_LOG_DIR, DEFAULT_LOG_DIR)
+
+    log_dir = Path(log_dir).expanduser().resolve()
+
+    if config_path is not None:
+        cfg_path = Path(config_path).expanduser().resolve()
+    elif os.getenv(ENV_LOGGING_CFG):
+        cfg_path = Path(os.environ[ENV_LOGGING_CFG]).expanduser().resolve()
+    else:
+        cfg_path = _get_default_logging_config()
+
+    # Already configured: do nothing unless force=True
+    if _LOGGING_INITIALIZED and not force:
+        return logging.getLogger()
+
+    log_dir.mkdir(parents=True, exist_ok=True)
+    os.environ[ENV_LOG_DIR] = str(log_dir)
+
+    print(f"Init logging config: {cfg_path}, log_dir: {log_dir}")
+
+    if reset_handlers:
+        _reset_existing_handlers()
+
+    try:
+        if not cfg_path.exists():
+            raise FileNotFoundError(f"Logging config not found: {cfg_path}")
+
+        cfg = _load_envyaml(cfg_path)
+        cfg = _expand_log_filenames(cfg, log_dir)
+
+        logging.config.dictConfig(cfg)
+
+        _LOGGING_INITIALIZED = True
+        _ACTIVE_CONFIG_PATH = str(cfg_path)
+        _ACTIVE_LOG_DIR = str(log_dir)
+
+    except Exception as e:
+        print(e)
+        print("Error in logging configuration. Using default configs.")
+        logging.basicConfig(level=default_level, force=True)
+        coloredlogs.install(level=default_level)
+
+        _LOGGING_INITIALIZED = True
+        _ACTIVE_CONFIG_PATH = None
+        _ACTIVE_LOG_DIR = str(log_dir)
+
     logging.getLogger("rasterio").setLevel(logging.WARNING)
     logging.getLogger("rasterio._env").setLevel(logging.WARNING)
-
-    """
-    | **@author:** Prathyush SP
-    | Logging Setup
-    """
-    # CURRENT_DIR = os.path.dirname(os.path.abspath(__file__))
-    # LOGGING_CFG = CURRENT_DIR + '/../config/logging.yaml'
-    # LOG_DIR = CURRENT_DIR + "/../log"
-    # LOG_DIR = "/gpfs/glad1/Haijun/repo/awards/python/log"
-    # if not os.path.exists(LOG_DIR):
-    #     os.makedirs(LOG_DIR, exist_ok=True)
-#
-    # print(f"initial LOG_DIR: {LOG_DIR}")
-    # os.environ["LOG_DIR"] = LOG_DIR
-
-    path = default_path
-    value = os.getenv(env_key, None)
-    if value:
-        path = value
-    if os.path.exists(path):
-        try:
-            # read file env.yaml and parse config
-            config = EnvYAML(default_path, strict=False)
-
-            cfg = dict()
-            for k in config.keys():
-                cfg[k] = config.get(k)
-
-            for level in ["info", "debug", "warn", "error"]:
-                key = f'handlers.{level}_file_handler'
-                a_dict = cfg[key]
-                a_dict['filename'] = a_dict['filename'].replace('$LOG_DIR', LOG_DIR)
-                cfg[key] = a_dict
-
-            logging.config.dictConfig(cfg)
-            # coloredlogs.install()
-        except Exception as e:
-            print(e)
-            print('Error in Logging Configuration. Using default configs')
-            logging.basicConfig(level=default_level)
-            coloredlogs.install(level=default_level)
-    else:
-        logging.basicConfig(level=default_level)
-        coloredlogs.install(level=default_level)
-        print('Failed to load configuration file. Using default configs')
+    logging.getLogger("matplotlib").setLevel(logging.WARNING)
+    logging.getLogger("numba").setLevel(logging.WARNING)
 
     return logging.getLogger()
 
@@ -87,22 +128,17 @@ class CompressedNameFormatter(logging.Formatter):
     def compress_logger_name(self, name: str) -> str:
         parts = name.split(".")
 
-        # 👇 Remove "awards" prefix if present
         if parts and parts[0] == "awards":
             parts = parts[1:]
 
-        # If nothing left (unlikely but safe)
         if not parts:
             return name
 
-        # Short names → keep as-is
         if len(parts) <= 2:
             return ".".join(parts)
 
-        # Compress middle
         compressed = f"{parts[0]}...{parts[-1]}"
 
-        # Truncate if still too long
         if len(compressed) > self.max_name_width:
             compressed = compressed[: self.max_name_width]
 
@@ -116,4 +152,3 @@ class CompressedNameFormatter(logging.Formatter):
             return super().format(record)
         finally:
             record.name = original_name
-            
