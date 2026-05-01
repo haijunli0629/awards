@@ -4,12 +4,13 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "awards"
-version = "0.1.0"
-description = "AWARDS"
+version = "1.0.0"
+description = "Automated Workflow for Analysis Ready Data from Satellite imagery"
 authors = [
     { name = "Haijun Li", email = "haijunli@umd.edu"}
 ]
 requires-python = ">=3.10"
+readme = "README.md"
 
 dependencies = [
     "coloredlogs",
