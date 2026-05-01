@@ -15,6 +15,7 @@ data_dir="${cur_dir}/../../data"
 
 rule="CF_10_Day"
 
+# input dir of metrics for training
 indir_met="${data_dir}/s2/2022.nbar.med.comp.deg.fill.met/2022.13-2022.30/${tile}/${rule}"
 
 year=2022
@@ -25,6 +26,7 @@ pos_pct=0.0008
 
 neg_pct=0.0002
 
+# output dir for sampled pixels
 outdir="${data_dir}/crop_classification/train"
 
 # configuration file of input features for generating random pixels
