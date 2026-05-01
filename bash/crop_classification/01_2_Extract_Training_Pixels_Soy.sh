@@ -3,6 +3,7 @@
 # and saves the results to 
 #   1. a csv file that could be used as training input directly
 #   2. a geotiff file showing the sampled pixels
+
 cur_dir="$( cd -- "$(dirname "$0")" >/dev/null 2>&1 ; pwd -P )"
 
 # configuration

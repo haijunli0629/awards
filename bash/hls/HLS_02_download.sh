@@ -1,5 +1,5 @@
 #!/bin/bash
-# This script runs the data query for the specified UTM tiles and date range, and saves the results to a CSV file.
+# This script runs the data download for the specified UTM tiles and date range, and saves the results to a output directory.
 
 cur_dir="$( cd -- "$(dirname "$0")" >/dev/null 2>&1 ; pwd -P )"
 
