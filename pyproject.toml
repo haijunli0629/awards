@@ -19,7 +19,6 @@ dependencies = [
     "shapely",
     "geopandas",
     "pyproj",
-    "gsutil",
     "lxml",
     "matplotlib",
     "mpi4py",

@@ -1,5 +1,5 @@
 #!/bin/bash
-# This script generate median composite from time-series Sentinel-2 data for the specified UTM tile using MPI parallel processing.
+# This script generate median composite from time-series HLS data for the specified UTM tile using MPI parallel processing.
 
 cur_dir="$( cd -- "$(dirname "$0")" >/dev/null 2>&1 ; pwd -P )"
 

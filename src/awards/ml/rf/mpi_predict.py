@@ -208,6 +208,7 @@ def pred_with_chunk(df_input: pd.DataFrame, feat_cols,
 
     tmp_df = x_input.replace(const.Int16_NoData, np.nan)
     nan_idx = tmp_df[tmp_df.isna().all(axis=1)].index
+    tmp_df = tmp_df.copy()  # Before adding new columns, defragment the DataFrame once
     tmp_df['y_pred'] = y_pred
     tmp_df['y_prob'] = y_prob
     tmp_df['y_prob_se'] = y_prob_se

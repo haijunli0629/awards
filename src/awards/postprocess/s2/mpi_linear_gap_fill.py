@@ -50,6 +50,7 @@ def process_single_band(sat: Satellite, indir, resolution, band_name,
     if not file_util.exists(indir):
         raise ValueError(f"indir not exist: {indir}")
 
+    file_util.mkdir(outdir)
 
     deg_img_util = DegCompImgUtil(sat)
     # -------------- 1. build image space, read all val/doy/idx images at once into memory

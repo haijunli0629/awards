@@ -1,5 +1,6 @@
 #!/bin/bash
-# This script runs the Sentinel-2 data query for the specified UTM tiles and date range, and saves the results to a CSV file.
+# aggregate the binary results from RF-Corn and RF-Soy into a multi-class final map
+# using MPI processing
 
 cur_dir="$( cd -- "$(dirname "$0")" >/dev/null 2>&1 ; pwd -P )"
 

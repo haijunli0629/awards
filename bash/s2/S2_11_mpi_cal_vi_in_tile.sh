@@ -1,5 +1,5 @@
 #!/bin/bash
-# This script convert UTM tiles to degree tiles, and generate per-pixel statistics of all observations for the median composite from time-series Sentinel-2 data 
+# This script calculate VI (e.g., NDVI) in the median composite from time-series Sentinel-2 data 
 #   for the specified degree tile using MPI parallel processing.
 
 cur_dir="$( cd -- "$(dirname "$0")" >/dev/null 2>&1 ; pwd -P )"
