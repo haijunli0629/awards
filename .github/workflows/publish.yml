@@ -1,8 +1,7 @@
 name: Publish to PyPI
 
 on:
-  release:
-    types: [published]
+  workflow_dispatch:   # manually trigger from GitHub UI
 
 jobs:
   build-and-publish:
