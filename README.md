@@ -25,18 +25,44 @@ See the [LICENSE](./LICENSE) file for full details.
 ```bash
 # install via pip
 # 1. create conda environment
-conda create -n my_env -c conda-forge python=3.10 gdal rios rasterio geopandas fiona shapely pyproj mpi4py
+conda env create -f env.yml -n awards_env 
 
 # 2. activate
-conda activate my_env
+conda activate awards_env
 
-# 3. isntall
+# AWARDS uses `py-fmask-ext` and `py-fmask-l2a` for cloud masking. Install them before AWARDS.
+# 3. install fmask-ext modules
+pip install git+https://github.com/haijunli0629/py-fmask-ext.git
+
+# 4. install fmask-l2a modules
+pip install git+https://github.com/haijunli0629/py-fmask-l2a.git
+
+# 5. isntall
 pip install awards
 
 # 4. verify
 python -c "import awards; print(awards.__version__)"
 
 ```
+
+# Python script examples
+```bash
+# After full installation, run the python script examples
+
+# 1. clone the repository
+git clone https://github.com/haijunli0629/awards.git
+
+# 2. enter the directory
+cd awards
+
+# 3. activate the conda environment
+conda activate awards_env
+
+# 4. run python script
+python script/hls/01_query.py
+
+```
+
   
 # Development
 ## Conda environment setup
@@ -44,7 +70,7 @@ python -c "import awards; print(awards.__version__)"
 ```bash
 # create the conda environment from yml configuration
 # modify the $name in env.yml if needed
-conda env create -f env.yml --name awards
+conda env create -f env.yml --name awards_env
 ```
 
 ## Install Fmask modules
@@ -56,15 +82,19 @@ Clone these two repositories then run the following scripts to install the modul
 
 ```bash
 # 1. activate the conda environment
-conda activate awards
+conda activate awards_env
 
 # 1. install py-fmask-ext
 # after cloning the repository, enter the directory and run the following installation:
-python ./setup.py build && python ./setup.py install 
+git clone https://github.com/haijunli0629/py-fmask-ext.git
+cd py-fmask-ext
+pip install -e .
 
 # 2. install py-fmask-l2a
 # after cloning the repository, enter the directory and run the following installation:
-python ./setup.py build && python ./setup.py install 
+git clone https://github.com/haijunli0629/py-fmask-l2a.git
+cd py-fmask-l2a
+pip install -e .
 ```
 
 ## Install AWARDS in editable mode
@@ -74,14 +104,14 @@ pip install -e .
 
 ## Register the python kernel
 ```bash
-python -m ipykernel install --user --name awards --display-name "awards"
+python -m ipykernel install --user --name awards_env --display-name "awards_env"
 
 # when run the jupyter notebook tutorials, select the "awards" as the python kernel
 ```
 
 ## Run a test
 ```bash
-# when run the jupyter notebook tutorials, select the "awards" as the python kernel
+# when run the jupyter notebook tutorials, select the "awards_env" as the python kernel
 # if the following works, then the awards module is installed correctly
 
 import logging
