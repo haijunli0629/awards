@@ -63,7 +63,7 @@ def do(indir, deg_tile, band_list, nodata, frequency, outdir, start_year_nth, en
         for intv in comp_intervals:
             year = intv.year
             nth = intv.nth
-            # /gpfs/glad1/Haijun/data/HLS.out/C30.valid.obs.deg/2023/S24W056/CF_1_Week/HLS.C30.S24W056.CF_1_Week.2023.39.ValidObs.tif
+            # ~/data/HLS.out/C30.valid.obs.deg/2023/S24W056/CF_1_Week/HLS.C30.S24W056.CF_1_Week.2023.39.ValidObs.tif
             infile = f"{indir}/{year}/{deg_tile}/{rule}/{prefix}.{deg_tile}.{rule}.{year}.{nth:02d}.{band}.tif"
             if not file_util.exists(infile):
                 raise ValueError(f"infile not exist: {infile}")

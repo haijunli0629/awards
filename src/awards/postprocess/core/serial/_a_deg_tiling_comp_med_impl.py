@@ -55,8 +55,8 @@ def get_band_doy_files(sat: Satellite, base_indir, base_outdir, deg_tile: str, u
     # ---------- check if out_deg_file all exist
     tile = utm_tiles[0]
     subpath = comp_img_util.build_path(sensor="", year="", tile=tile)
-    # s2: /gpfs/glad1/Haijun/data/sentinel-2/chn/2019.med.nir.comp.fill.geo.deg/part-01/N31E104/1m.10m
-    # HLS: /gpfs/glad1/Haijun/data/HLS.out/C30/2021/22/K/F/V/CF_1_Week/HLS.C30.T22KFV.CF_1_Week.2021.16.Red.tif
+    # s2: ~/data/sentinel-2/chn/2019.med.nir.comp.fill.geo.deg/part-01/N31E104/1m.10m
+    # HLS: ~/data/HLS.out/C30/2021/22/K/F/V/CF_1_Week/HLS.C30.T22KFV.CF_1_Week.2021.16.Red.tif
     indir = f"{base_indir}/{subpath}/{comp_rule}"
     # 51TYN.CF_1_Month.10m.2019.04.B02.tif
     base_with_nth = f"{base_prefix}.T{tile}.{comp_rule}.{year}.{nth:02d}"
@@ -76,8 +76,8 @@ def get_band_doy_files(sat: Satellite, base_indir, base_outdir, deg_tile: str, u
 
     for tile in utm_tiles:
         subpath = comp_img_util.build_path(sensor="", year="", tile=tile)
-        # s2: /gpfs/glad1/Haijun/data/sentinel-2/chn/2019.med.nir.comp.fill.geo.deg/part-01/N31E104/1m.10m
-        # HLS: /gpfs/glad1/Haijun/data/HLS.out/C30/2021/22/K/F/V/CF_1_Week/HLS.C30.T22KFV.CF_1_Week.2021.16.Red.tif
+        # s2: ~/data/sentinel-2/chn/2019.med.nir.comp.fill.geo.deg/part-01/N31E104/1m.10m
+        # HLS: ~/data/HLS.out/C30/2021/22/K/F/V/CF_1_Week/HLS.C30.T22KFV.CF_1_Week.2021.16.Red.tif
         indir = f"{base_indir}/{subpath}/{comp_rule}"
         # 51TYN.CF_1_Month.10m.2019.04.B02.tif
         base_with_nth = f"{base_prefix}.T{tile}.{comp_rule}.{year}.{nth:02d}"

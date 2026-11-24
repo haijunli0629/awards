@@ -68,8 +68,8 @@ def get_band_doy_files(sat: Satellite, band_list, utm_tiles, base_indir, comp_ru
         for tile in utm_tiles:
             subpath = comp_img_util.build_path(sensor="", year="", tile=tile)
             # indir = "%s/%s/%s" % (base_indir, tile, composite_rule)
-            # s2: /gpfs/glad1/Haijun/data/sentinel-2/chn/2019.med.nir.comp.fill.geo.deg/part-01/N31E104/1m.10m
-            # HLS: /gpfs/glad1/Haijun/data/HLS.out/C30/2021/22/K/F/V/CF_1_Week/HLS.C30.T22KFV.CF_1_Week.2021.16.Red.tif
+            # s2: ~/data/sentinel-2/chn/2019.med.nir.comp.fill.geo.deg/part-01/N31E104/1m.10m
+            # HLS: ~/data/HLS.out/C30/2021/22/K/F/V/CF_1_Week/HLS.C30.T22KFV.CF_1_Week.2021.16.Red.tif
             indir = f"{base_indir}/{subpath}/{comp_rule}"
             if not file_util.exists(indir):
                 logger.warning(f"indir ({indir}) not exists, the tile ({tile}) might not be downloaded, skip.")
