@@ -179,7 +179,11 @@ def composite_in_batch(img_space: ImgSpace, batch_idx_in_rank, batch_size_in_hei
         df_input = img_space.read_as_df(xoff=xoff, yoff=yoff, xsize=xsize, ysize=ysize, with_invalid=with_invalid)
         ini_rows = len(df_input)
 
-        df_input = _mpi_band.validate_df_input(df_input, composite.invalid_data)  # remove rows with all Nan
+        if isinstance(composite, CntComposite):
+            drop_nodata = [info.nodata] if info.nodata is not None else composite.invalid_data
+            df_input = _mpi_band.validate_df_input(df_input, drop_nodata)
+        else:
+            df_input = _mpi_band.validate_df_input(df_input, composite.invalid_data)  # remove rows with all Nan
         arr_input_idx = df_input.index  # initial index
 
         # cal median vi and corresponding idx of safes list @see CompositeMetaSafe

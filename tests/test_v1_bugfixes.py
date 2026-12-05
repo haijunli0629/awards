@@ -1127,6 +1127,10 @@ def test_util_fixes_ard_comp_func_rs_vrt_data(tmp_path):
             CompositeInterval(2023, 1, CompositeFrequency.CF_1_Week),
             CompositeInterval(2022, 52, CompositeFrequency.CF_1_Week),
         )
+    # CompositeInterval must be hashable (used in sets/dicts during gap-fill interval lookup)
+    ci_a = CompositeInterval(2022, 1, CompositeFrequency.CF_1_Week)
+    ci_b = CompositeInterval(2022, 1, CompositeFrequency.CF_1_Week)
+    assert ci_a == ci_b and hash(ci_a) == hash(ci_b) and ci_b in {ci_a}
 
     # func.mkdir_for_file on bare filename and func.rmdir on directory
     func.mkdir_for_file("bare_filename.tif")
@@ -1218,5 +1222,38 @@ def test_stac_notebook_3digit_daily_period():
     assert (s_leap.month, s_leap.day) == (12, 31)
     with pytest.raises(ValueError):
         ns["awards_interval"](2023, "CF_1_Day", 366)
+
+
+def test_mpi_util_tag_bounds_and_idle_ranks():
+    from awards.util import mpi_util
+
+    # Tags must stay strictly bounded below MPI's guaranteed TAG_UB >= 32767 (OpenMPI+UCX caps at 2^23 - 1)
+    for text in (
+        "mpi_deg_tiling_comp.ValidObs",
+        "mpi_deg_tiling_comp.AllObs",
+        "obs_img_space.ValidObs",
+        "doy_img_space",
+        "band_img_space",
+        "core_mpi_band",
+    ):
+        tag = mpi_util.gen_int_from_text(text)
+        assert isinstance(tag, int) and 0 <= tag < 16384
+        assert mpi_util.gen_int_from_text(text) == tag
+
+    # rank_size > n_batch must gracefully idle excess ranks with integer-typed empty arrays
+    items = np.array(["granule_0"], dtype=object)
+    for rr in (False, True):
+        r0 = mpi_util.cal_batch_idx_in_rank(1, 3, 0, with_round_robin=rr)
+        r1 = mpi_util.cal_batch_idx_in_rank(1, 3, 1, with_round_robin=rr)
+        r2 = mpi_util.cal_batch_idx_in_rank(1, 3, 2, with_round_robin=rr)
+        assert list(items[r0]) == ["granule_0"]
+        assert list(items[r1]) == []
+        assert list(items[r2]) == []
+
+    b0 = mpi_util.cal_batch_idx_2d_in_rank(1, 1, 1, 3, 0)
+    b1 = mpi_util.cal_batch_idx_2d_in_rank(1, 1, 1, 3, 1)
+    assert len(b0) == 1 and b0[0].idx == 0
+    assert b1 == []
+
 
 

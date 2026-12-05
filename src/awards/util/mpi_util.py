@@ -52,7 +52,8 @@ class BatchIdx2D:
 
 def cal_batch_idx_in_rank(n_batch, rank_size, rank, with_round_robin=False):
     if rank_size > n_batch:
-        raise ValueError("mpi np rank_size (%s) is larger than n_batch (%s)" % (rank_size, n_batch))
+        logger.warning("mpi np rank_size (%s) is larger than n_batch (%s); excess ranks will idle" %
+                       (rank_size, n_batch))
     if with_round_robin:
         logger.debug("cal_batch_idx_in_rank with_round_robin")
         dict_rank = {}
@@ -68,7 +69,7 @@ def cal_batch_idx_in_rank(n_batch, rank_size, rank, with_round_robin=False):
                 dict_rank[j].append(idx)
                 counter += 1
             counter -= 1
-        batch_idx_in_rank = dict_rank[rank]
+        batch_idx_in_rank = np.array(dict_rank[rank], dtype=int)
     else:
         # share task evenly accross process
         # https://stackoverflow.com/questions/15658145/how-to-share-work-roughly-evenly-between-processes-in-mpi-despite-the-array-size
@@ -100,7 +101,8 @@ def   cal_batch_idx_2d_in_rank(n_batch, n_batch_height, n_batch_width, rank_size
         raise ValueError(
             "n_batch (%s) != n_batch_height (%s) * n_batch_width (%s)" % (n_batch, n_batch_height, n_batch_width))
     if rank_size > n_batch:
-        raise ValueError("mpi np rank_size (%s) is larger than n_batch (%s)" % (rank_size, n_batch))
+        logger.warning("mpi np rank_size (%s) is larger than n_batch (%s); excess ranks will idle" %
+                       (rank_size, n_batch))
 
     # share task evenly accross process
     # https://stackoverflow.com/questions/15658145/how-to-share-work-roughly-evenly-between-processes-in-mpi-despite-the-array-size
@@ -460,6 +462,10 @@ def write_tup_list_to_tif(tup_list, out_tif, height, width, geos, proj, gdal_dty
 
 
 def gen_int_from_text(text: str):
+    """Return a deterministic non-negative MPI tag offset strictly safe under MPI's guaranteed TAG_UB >= 32767."""
     m = hashlib.md5()
     m.update(text.encode('utf-8'))
-    return int(str(int(m.hexdigest(), 16))[0:7])
+    # Keep offset in [0, 16383] so `rank + add_tag` never exceeds MPI_TAG_UB
+    # (OpenMPI+UCX caps TAG_UB at 2^23 - 1 = 8,388,607; the previous 7-digit decimal
+    # prefix up to 9,999,999 crashed with MPI_ERR_TAG on strings like "mpi_deg_tiling_comp.ValidObs").
+    return int(m.hexdigest()[:8], 16) % 16384

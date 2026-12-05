@@ -118,6 +118,9 @@ class CompositeInterval:
             return NotImplemented
         return (self.year, self.nth) == (other.year, other.nth)
 
+    def __hash__(self):
+        return hash((self.year, self.nth))
+
     def __lt__(self, other):
         if not self._is_valid_operand(other):
             return NotImplemented

@@ -18,7 +18,7 @@ from osgeo import gdal
 from awards.common import const, gdal_func
 from awards.common.const import Satellite
 from awards.common.img import ImgSpace
-from awards.composite.core.strategy import Composite
+from awards.composite.core.strategy import CntComposite, Composite
 from awards.util import file_util, mpi_util, nb_util, rf_util
 from awards.util.rs_file_util import DirUtil, ImgUtil
 
@@ -214,7 +214,14 @@ def _composite_in_batch(img_space, batch_idx_in_rank, batch_size_in_height, batc
         # df_input = img_space.read_as_df(xoff=xoff, yoff=yoff, xsize=xsize, ysize=ysize)
         df_input = df_dict[idx.idx]  # get the df for current batch idx
         ini_rows = len(df_input)
-        df_input = validate_df_input(df_input, composite.invalid_data)  # remove rows with all Nan
+        if isinstance(composite, CntComposite):
+            # For observation counting, only drop pixels that are raster NoData (e.g. out-of-swath 255)
+            # in every scene; observed-but-cloudy pixels (e.g. Cld=1) must stay so CntComposite records
+            # 0 valid observations rather than conflating them with out-of-swath NoData.
+            drop_nodata = [info.nodata] if info.nodata is not None else composite.invalid_data
+            df_input = validate_df_input(df_input, drop_nodata)
+        else:
+            df_input = validate_df_input(df_input, composite.invalid_data)  # remove rows with all Nan
         arr_input_idx = df_input.index  # input idx for prediction
         # do composite
         tmp_val, tmp_idx = composite.do_composite(df_input, dtype)

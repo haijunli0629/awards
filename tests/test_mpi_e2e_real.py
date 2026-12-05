@@ -123,9 +123,11 @@ def main():
         # 2. MPI Observation Count (_mpi_band._core_do with CntComposite)
         # ------------------------------------------------------------------
         if rank == 0:
-            # ValidObs counts == 0; out-of-swath (all 255) MUST stay 255 (NOT 0!)
+            # ValidObs counts == 0; all-cloudy [1, 1] -> 0; out-of-swath [255, 255] MUST stay 255!
             m0 = np.zeros((H, W), dtype=np.uint8)
             m1 = np.ones((H, W), dtype=np.uint8)
+            m0[5, 5] = 1
+            m1[5, 5] = 1
             m0[11, 11] = 255
             m1[11, 11] = 255
             mf0 = _write_tif(tmp_dir / "T14TNL_20220101T170000_Cld_10m.tif", m0, gdal.GDT_Byte, 255, geos)
@@ -148,6 +150,7 @@ def main():
             vc, nd_vc, _ = _read_tif(out_cnt)
             assert nd_vc == 255
             assert vc[0, 0] == 1
+            assert vc[5, 5] == 0    # observed-but-100%-cloudy -> 0 valid obs (NOT 255 NoData!)
             assert vc[11, 11] == 255  # out-of-swath preserved!
             print("[PASS] 2. MPI ValidObs count (_mpi_band)")
 

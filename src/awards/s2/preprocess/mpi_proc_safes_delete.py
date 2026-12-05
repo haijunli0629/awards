@@ -276,5 +276,5 @@ if __name__ == '__main__':
     except Exception as e:
         logger.exception(e)
         logger.error(f"{rank}/{rank_size}, abort...")
-        comm.Abort()
+        comm.Abort(1)
         exit(-1)
