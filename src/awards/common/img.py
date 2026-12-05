@@ -847,9 +847,10 @@ class LinearGapFillImgYearsQaSpace(ImgSpace):
             nxt_img_cols, nxt_doy_img_cols, nxt_qa_img_cols, pre_year_cols, nxt_year_cols
 
     def _is_thermal_band(self):
-        if not self.in_comp_imgs:
+        comp_imgs = getattr(self, "comp_imgs", None)
+        if not comp_imgs:
             return False
-        sample_name = os.path.basename(self.in_comp_imgs[0].band_file)
+        sample_name = os.path.basename(comp_imgs[0].band_file)
         return (
             f".{const.HLS_SR_TIR1}." in sample_name
             or f".{const.HLS_SR_TIR2}." in sample_name

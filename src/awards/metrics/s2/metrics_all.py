@@ -72,6 +72,10 @@ def _core_do(img_space: ImgSpace, dict_vi_info: dict, outdir, out_basename=None,
 
 
 def _resolve_s2_indir(indir, deg_tile, year, comp_freq, frequency_key, resolution="10m"):
+    # Check year-subdivided layout first ({indir}/{tile}/{freq}.{res}/{year}) before flat ({indir}/{tile}/{freq}.{res})
+    year_sub_candidate = f"{indir}/{deg_tile}/{frequency_key}.{resolution}/{year}"
+    if file_util.exists(year_sub_candidate):
+        return year_sub_candidate
     candidate = f"{indir}/{deg_tile}/{frequency_key}.{resolution}"
     if file_util.exists(candidate):
         return candidate

@@ -451,7 +451,7 @@ def test_hls_gap_fill_no_inplace_doy_mutation_and_thermal():
     dummy.info = SimpleNamespace(nodata=const.HLS_NO_DATA)
     dummy.meta_doy_info = SimpleNamespace(nodata=const.Int16_NoData)
     dummy.meta_qa_info = SimpleNamespace(nodata=const.UInt8_NoData)
-    dummy.in_comp_imgs = [SimpleNamespace(band_file="/tmp/HLS.C30.N40W100.CF_1_Week.2024.01.Tir1.tif")]
+    dummy.comp_imgs = [SimpleNamespace(band_file="/tmp/HLS.C30.N40W100.CF_1_Week.2024.01.Tir1.tif")]
     assert dummy._is_thermal_band() is True
 
     df_in = pd.DataFrame({
