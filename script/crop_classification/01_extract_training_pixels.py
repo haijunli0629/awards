@@ -33,10 +33,13 @@ def do_parallel(tile_id, indir_met, outdir, tgt_file, conf, pos_pct, neg_pct,
     if not file_util.exists(tgt_file):
         raise ValueError(f"tgt_tif not exists: {tgt_file}")
 
-    gen_random_pixels.do(tile_id, indir_met, conf, tgt_file,
-                                        pos_pct, neg_pct, out_csv, out_sample_tif, 
-                                        year, tgt_class, out_nodata, tgt_code, 
-                                        with_exact_met=with_exact_met)
+    gen_random_pixels.do(
+        tile_id, indir_met, conf, tgt_file,
+        pos_pct, neg_pct, out_csv, out_sample_tif,
+        year=year, tgt_class=tgt_class, with_tif=True,
+        out_nodata=out_nodata, tgt_code=tgt_code,
+        with_exact_met=with_exact_met,
+    )
 
 
 def main():

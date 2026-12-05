@@ -81,60 +81,42 @@ def agg_from_mask(input_data: AggregateInputData):
 
 
 def core_do_aggregation(input_data: AggregateInputData):
-    ids = input_data.ids
-    df_prob = input_data.df_prob
-    df_prob_se = input_data.df_prob_se
-
-    # --------- sort and find the top 2 maximum values
-    df_prob_sort = pd.DataFrame(np.sort(df_prob.values))
-    df_prob_nlargest = pd.DataFrame()
-    df_prob_nlargest["1"] = df_prob_sort.iloc[:, -1]  # max
-    df_prob_nlargest["2"] = df_prob_sort.iloc[:, -2]  # 2nd max
-
-    df_prob_nlargest_equal = df_prob_nlargest[df_prob_nlargest["1"] == df_prob_nlargest["2"]]  # max == 2nd max
-    df_prob_nlargest_not_equal = df_prob_nlargest[df_prob_nlargest["1"] != df_prob_nlargest["2"]]  # max != 2nd max
-
-    prob_equal_idx = df_prob_nlargest_equal.index
-    prob_not_equal_idx = df_prob_nlargest_not_equal.index
-
-    # inital agg df
-    df_agg = pd.DataFrame(index=df_prob.index)
-    size = len(df_agg)
+    ids = list(input_data.ids)
+    df_prob = input_data.df_prob[ids]
+    df_prob_se = input_data.df_prob_se[ids]
     nodata = const.UInt8_NoData
-    nodata_arr = np.empty(size, dtype=np.uint8)
-    nodata_arr.fill(nodata)
 
-    nodata_float = const.Float32_NoData
-    nodata_arr_float = np.empty(size, dtype=np.float32)
-    nodata_arr_float.fill(nodata_float)
+    probs = df_prob.to_numpy()
+    prob_ses = df_prob_se.to_numpy()
+    n_rows = probs.shape[0]
+    class_ids = np.asarray(ids, dtype=np.uint8)
 
-    df_agg[COL_MASK] = nodata_arr
-    df_agg[COL_PROB] = nodata_float
-    df_agg[COL_PROB_SE] = nodata_float
+    # Mask UInt8_NoData (255) before selecting max probability & minimum prob_se tie-breaker
+    valid = (probs != nodata) & np.isfinite(probs)
+    any_valid = valid.any(axis=1)
 
-    # -------- for pixels, not equal prob, find max prob
-    df_prob_not_equal = df_prob.loc[prob_not_equal_idx]
-    prob_not_equal_idxmax = df_prob_not_equal.idxmax(axis=1)
-    prob_not_equal_values = prob_not_equal_idxmax.values  # the corresponding column name are the final class
-    df_agg = _retrieve_and_set_agg_values(prob_not_equal_idx, prob_not_equal_values, ids,
-                                          df_prob, df_prob_se, df_agg)
+    masked_probs = np.where(valid, probs.astype(np.float64), -1.0)
+    max_prob = masked_probs.max(axis=1, keepdims=True)
+    is_tied_max = valid & (masked_probs == max_prob)
 
-    # -------- for mix pixels, but equal prob, find min prob.se
-    # https://stackoverflow.com/questions/53169397/pandas-keep-only-top-n-values-and-set-others-to-0
-    df_prob_equal = df_prob.loc[prob_equal_idx]
-    # generate the nlargest mask, if the cell value is in nlargest (top 2), the mask cell is True
-    df_mask = df_prob_equal.rank(axis=1, method='min', ascending=False) <= 2
+    valid_se = is_tied_max & (prob_ses != nodata) & np.isfinite(prob_ses)
+    # Break max-prob ties by lowest prob_se (fall back to YAML class order if prob_se is also tied/missing)
+    masked_se = np.where(valid_se, prob_ses.astype(np.float64), np.where(is_tied_max, 1e9, np.inf))
+    win_col = np.argmin(masked_se, axis=1)
 
-    # -------- for mix pixels, but equal prob, find min prob.se
-    df_prob_se_mix_equal_prob = df_prob_se.loc[prob_equal_idx]
-    # reassign columns not in nlargest columns as 255, which should be masked out
-    # we only need to find the minium prob.se in nlargest columns
-    df_prob_se_mix_equal_prob = df_prob_se_mix_equal_prob.where(df_mask, other=255)
+    row_arange = np.arange(n_rows)
+    out_mask = np.where(any_valid, class_ids[win_col], nodata).astype(np.uint8)
+    out_prob = np.where(any_valid, probs[row_arange, win_col], nodata).astype(np.uint8)
+    out_prob_se = np.where(any_valid, prob_ses[row_arange, win_col], nodata).astype(np.uint8)
 
-    prob_equal_idxmin = df_prob_se_mix_equal_prob.idxmin(axis=1)  # find min prob.se
-    prob_equal_values = prob_equal_idxmin.values  # the corresponding column name are the final class
-    df_agg = _retrieve_and_set_agg_values(prob_equal_idx, prob_equal_values, ids,
-                                          df_prob, df_prob_se, df_agg)
+    df_agg = pd.DataFrame(
+        {
+            COL_MASK: out_mask,
+            COL_PROB: out_prob,
+            COL_PROB_SE: out_prob_se,
+        },
+        index=df_prob.index,
+    )
     return df_agg
 
 
@@ -143,18 +125,16 @@ def write_agg_output(ref_file, out_agg: RfAggregateImg, df_agg, height, width, n
     file_util.mkdir_for_file(out_agg.prob_se_file)
     file_util.mkdir_for_file(out_agg.mask_file)
 
-    # scale prob and se to UInt16 by 1000 for probability threshold statistics with 0.001 interval
-    scale = 1000
-    prob = (df_agg[COL_PROB].values * scale).round(0).astype(np.uint16)
+    prob = df_agg[COL_PROB].to_numpy().astype(np.uint8)
     gdal_func.writeArr2TifWithRefFile(ref_file, out_agg.prob_file, prob, height=height, width=width,
-                                      gdal_dtype=gdal.GDT_UInt16, noData=const.UInt16_NoData)
+                                      gdal_dtype=gdal.GDT_Byte, noData=nodata)
 
-    prob_se = (df_agg[COL_PROB_SE].values * scale).round(0).astype(np.uint16)
+    prob_se = df_agg[COL_PROB_SE].to_numpy().astype(np.uint8)
     gdal_func.writeArr2TifWithRefFile(ref_file, out_agg.prob_se_file, prob_se, height=height, width=width,
-                                      gdal_dtype=gdal.GDT_UInt16, noData=const.UInt16_NoData)
+                                      gdal_dtype=gdal.GDT_Byte, noData=nodata)
 
-    gdal_func.writeArr2TifWithRefFile(ref_file, out_agg.mask_file, df_agg[COL_MASK].values,
-                                      height=height, width=width, noData=nodata)
+    gdal_func.writeArr2TifWithRefFile(ref_file, out_agg.mask_file, df_agg[COL_MASK].to_numpy().astype(np.uint8),
+                                      height=height, width=width, gdal_dtype=gdal.GDT_Byte, noData=nodata)
 
 
 def read_input_data(params: AggParameters, xoff=0, yoff=0, xsize=None, ysize=None, with_mask=False):
@@ -187,6 +167,8 @@ def aggregate_with_chunk(input_data: AggregateInputData,
     if not is_chunk_mode:
         return core_do_aggregation(input_data)
 
+    if memory_limit_mb is None:
+        memory_limit_mb = MEMORY_LIMIT_MB
     # else process in chunks for single batch, Assumes double precision float
     row_bytes = sys.getsizeof(sample_df.iloc[0])
     chunk_rows = int((memory_limit_mb * _1MB) / row_bytes)
@@ -197,7 +179,9 @@ def aggregate_with_chunk(input_data: AggregateInputData,
     chunk_edges = np.arange(0, sample_df.shape[0] + chunk_rows, chunk_rows)
     inds = range(sample_df.shape[0])
     chunks = [
-        inds[chunk_edges[i]: chunk_edges[i + 1]] for i in range(len(chunk_edges) - 1)
+        inds[chunk_edges[i]: chunk_edges[i + 1]]
+        for i in range(len(chunk_edges) - 1)
+        if len(inds[chunk_edges[i]: chunk_edges[i + 1]]) > 0
     ]
     n_chunks = len(chunks)
     logger.info("aggregate_with_chunk, row_bytes: %s, n_chunks: %s, chunk_rows: %s" % (row_bytes, n_chunks, chunk_rows))
@@ -209,8 +193,8 @@ def aggregate_with_chunk(input_data: AggregateInputData,
 
         cur_input_data = AggregateInputData(input_data.ids, input_data.names,
                                             df_pred=None,
-                                            df_prob=input_data.df_prob.loc[chunk],
-                                            df_prob_se=input_data.df_prob_se.loc[chunk])
+                                            df_prob=input_data.df_prob.iloc[chunk],
+                                            df_prob_se=input_data.df_prob_se.iloc[chunk])
         tmp_df_agg = core_do_aggregation(cur_input_data)
         res_df_agg.append(tmp_df_agg)
 
@@ -224,7 +208,7 @@ def do(conf, with_overwrite=False):
     agg_class = params.aggregate_class
 
     if not with_overwrite:
-        if file_util.exists(agg_class.pred_file) \
+        if (agg_class.pred_file is not None and file_util.exists(agg_class.pred_file)) \
                 or file_util.exists(agg_class.prob_file) \
                 or file_util.exists(agg_class.prob_se_file) \
                 or file_util.exists(agg_class.mask_file):

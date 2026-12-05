@@ -500,11 +500,11 @@ def composite_in_batch(img_space: ImgSpace, batch_idx_in_rank, batch_size_in_hei
         tmp_comp_idx_2d = np.reshape(restored_comp_idx, (ysize, xsize))
         res_comp_idx_tup_list.append((idx.idx, xoff, yoff, tmp_comp_idx_2d))
 
-        # retrieve doy from idx
+        # retrieve doy from idx (compare against immutable restored_comp_idx to avoid cascading overwrites)
         if idx_doy_dict is not None:
-            arr_doy = restored_comp_idx.copy()
-            for i, doy in idx_doy_dict.items():
-                arr_doy = np.where(arr_doy == i, doy, arr_doy)
+            arr_doy = np.full_like(restored_comp_idx, const.Int16_NoData)
+            for gran_idx, doy in idx_doy_dict.items():
+                arr_doy = np.where(restored_comp_idx == gran_idx, doy, arr_doy)
             tmp_comp_doy_2d = np.reshape(arr_doy, (ysize, xsize))
             res_comp_doy_tup_list.append((idx.idx, xoff, yoff, tmp_comp_doy_2d))
 

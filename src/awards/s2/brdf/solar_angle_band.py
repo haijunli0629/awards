@@ -53,7 +53,7 @@ def do(xml, outdir, resolution=S2MetaUtil.INT_R10M, with_overwrite=False):
     if not with_overwrite and file_util.exists(outfile_saa):
         logger.warning("the target outfile exists, skip. file: %s" % outfile_saa)
     else:
-        arr_saa_intp = c_factor.interp2d_as_int(df_saa.to_numpy(), width, height)
+        arr_saa_intp = c_factor.interp2d_as_int(df_saa.to_numpy(), width, height, is_azimuth=True)
         logger.info("write for saa: %s" % outfile_saa)
         gdal_func.writeArr2Tif(outfile_saa, arr_saa_intp, 1, 0,
                                gdal_dtype=gdalconst.GDT_Int16,

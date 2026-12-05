@@ -67,9 +67,10 @@ def _do_it(img_space: RfMetMultiDirImgSpace,
     out_df = rf_util.validate_df_fillnan_with_nodata(df, retained_cols, fill_nan_value=out_nodata)
 
     logger.info("calculate row_idx, col_idx, px_x, px_y")
-    idx = np.array(out_df.index.values, dtype=np.int32)
-    row_idx = (idx / width).astype(int)
-    col_idx = idx - row_idx * width
+    # Use the preserved original flat pixel index ('idx') rather than reset DataFrame index
+    idx = np.array(out_df['idx'].values, dtype=np.int64)
+    row_idx = (idx // width).astype(np.int64)
+    col_idx = (idx - row_idx * width).astype(np.int64)
     px_x, px_y = gdal_func.get_pixel_coordinates_by_geos(geos, col_idx, row_idx)
 
     # insert column: tile/target/percent

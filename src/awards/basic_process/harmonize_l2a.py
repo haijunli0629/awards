@@ -25,25 +25,20 @@ gdal.UseExceptions()
 
 def do(infile, outfile, outformat="gtiff"):
     func.mkdir_for_file(outfile)
-    dirname, basename = os.path.split(outfile)
     basic_cmd = f'gdal_calc.py --overwrite --quiet --format={outformat} ' \
                 '--co="BIGTIFF=YES" --co="COMPRESS=LZW" --co="PREDICTOR=2" --co="TILED=YES" '
-    with tempfile.NamedTemporaryFile(prefix="%s%s." % (const.PREFIX_TMP, basename),
-                                     suffix=const.SUFFIX_TIFTMP, dir=const.TMP_DIR) as fp:
-        # adjust by offset, Int16 with negative values
-        tmp_outfile = fp.name
-        cmd_type = '--type=Int16 '
-        expression = f"A - {const.BOA_ADD_OFFSET}"
-        cmd_args = f'-A {infile} --outfile={tmp_outfile} --calc="{expression}"'
-        cmd = [basic_cmd + cmd_type + cmd_args]
-        func.run_cmd(cmd, shell=True)
-
-        # UInt16 without negative values
-        cmd_type = '--type=UInt16 '
-        expression = "(A > 0) * A + (A == 0) * 1 + (A < 0) * 0"
-        cmd_args = f'-A {tmp_outfile} --outfile={outfile} --calc="{expression}"'
-        cmd = [basic_cmd + cmd_type + cmd_args]
-        func.run_cmd(cmd, shell=True)
+    # Promote UInt16 to signed int32 BEFORE subtracting BOA_ADD_OFFSET (1000) to avoid uint16 wraparound
+    # (>1000 -> A-1000, ==1000 -> 1 to preserve valid zero reflectance distinct from 0 NoData, <1000 -> 0)
+    cmd_type = '--type=UInt16 '
+    offset = int(const.BOA_ADD_OFFSET)
+    expression = (
+        f"numpy.where(A.astype(numpy.int32) > {offset}, "
+        f"A.astype(numpy.int32) - {offset}, "
+        f"numpy.where(A.astype(numpy.int32) == {offset}, 1, 0))"
+    )
+    cmd_args = f'-A {infile} --outfile={outfile} --calc="{expression}"'
+    cmd = [basic_cmd + cmd_type + cmd_args]
+    func.run_cmd(cmd, shell=True)
 
 
 def main():

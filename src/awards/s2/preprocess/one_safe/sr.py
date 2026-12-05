@@ -29,10 +29,10 @@ def do(safe_dir, with_overwrite=False, with_cld_mask=False, with_harmonized=Fals
             return
 
     logger.info("process r10m...")
-    r10m.do(safe_dir, with_overwrite, with_cld_mask, with_harmonized=with_harmonized)
+    r10m.do(safe_dir, with_overwrite=with_overwrite, with_cld_mask=with_cld_mask, with_harmonized=with_harmonized)
 
     logger.info("process r20m...")
-    r20m.do(safe_dir, with_overwrite, with_cld_mask, with_harmonized=with_harmonized)
+    r20m.do(safe_dir, with_overwrite=with_overwrite, with_cld_mask=with_cld_mask, with_harmonized=with_harmonized)
 
     flag_file = file_util.touch_newest_flag(safe_dir, const.SUFFIX_PROCESS_SR_SUCCESS)
     logger.info("process done: %s" % flag_file)

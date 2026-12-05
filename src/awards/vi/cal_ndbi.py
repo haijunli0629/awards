@@ -54,23 +54,23 @@ def main():
     parser = argparse.ArgumentParser(description="calculate NDBI")
     parser.add_argument("-nir",
                         "--nir",
-                        requinir=True,
+                        required=True,
                         help="nir band input file")
     parser.add_argument("-nirb",
                         "--nir_band",
-                        requinir=True,
+                        required=True,
                         help="nir band index")
     parser.add_argument("-swir",
                         "--swir",
-                        requinir=True,
+                        required=True,
                         help="swir band input file")
     parser.add_argument("-swirb",
                         "--swir_band",
-                        requinir=True,
+                        required=True,
                         help="swir band index")
     parser.add_argument("-o",
                         "--outfile",
-                        requinir=True,
+                        required=True,
                         help="output file")
 
     args = parser.parse_args()

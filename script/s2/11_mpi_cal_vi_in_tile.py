@@ -159,8 +159,8 @@ def main():
         vi_list = const.VI_BAND_LIST
     else:
         for vi in vi_list:
-            if vi not in const.VI_BAND_LIST:
-                raise ValueError("unknown VI: %s, supported band list: %s" % (vi, const.VI_BAND_LIST))
+            if vi not in const.ALL_VI_BAND_LIST:
+                raise ValueError("unknown VI: %s, supported band list: %s" % (vi, const.ALL_VI_BAND_LIST))
         logger.warning("only cal for VIs: %s" % vi_list)
 
     do_parallel(indir, outdir, tile, resolution, year, frequency,

@@ -7,6 +7,7 @@
 #
 import logging
 import math
+import os
 from typing import List
 
 import numba as nb
@@ -635,9 +636,10 @@ class LinearGapFillImgYearsQaSpace(ImgSpace):
         # Griffiths, P., et al. (2019). "Intra-annual reflectance composites from Sentinel-2 and Landsat for
         # national-scale crop and land cover mapping." Remote Sensing of Environment 220: 135-151.
         size = len(arr_cur)
-        out_arr_cur = arr_cur
-        out_arr_meta_idx = arr_cur_meta_idx
-        out_arr_meta_doy = arr_cur_meta_doy
+        # copy output buffers so source df_all columns (especially doy_img for upgraded HA pixels) are never mutated in-place
+        out_arr_cur = arr_cur.copy()
+        out_arr_meta_idx = arr_cur_meta_idx.copy()
+        out_arr_meta_doy = arr_cur_meta_doy.copy()
         for i in range(0, size):
             if not arr_cur_target[i]:
                 continue
@@ -659,6 +661,9 @@ class LinearGapFillImgYearsQaSpace(ImgSpace):
             else:  # different year
                 range_doy = pre_year_days - pre_doy + nxt_doy
 
+            if range_doy <= 0:
+                continue
+
             # get delt_doy
             if tgt_year == pre_year:  # same year
                 delt_doy = cur_doy - pre_doy
@@ -666,7 +671,7 @@ class LinearGapFillImgYearsQaSpace(ImgSpace):
                 delt_doy = pre_year_days - pre_doy + cur_doy
 
             doy_factor = delt_doy / range_doy
-            cur = doy_factor * range_sr + pre
+            cur = round(doy_factor * range_sr + pre)
 
             out_arr_cur[i] = cur
             out_arr_meta_idx[i] = const.META_FILL_VALUE  # set fill value for meta img
@@ -784,22 +789,25 @@ class LinearGapFillImgYearsQaSpace(ImgSpace):
             else:
                 year = candidate.year
                 nth = candidate.nth
-                # df column names
-                pre_img_col = f"{const.STR_PRE_IMG}_{cnt:02d}"
-                pre_doy_img_col = f"{const.STR_PRE_DOY_IMG}_{cnt:02d}"
-                pre_qa_img_col = f"{const.STR_PRE_QA_IMG}_{cnt:02d}"
-                pre_year_col = f"{const.STR_PRE_YEAR}_{cnt:02d}"
-                pre_img_cols.append(pre_img_col)
-                pre_doy_img_cols.append(pre_doy_img_col)
-                pre_qa_img_cols.append(pre_qa_img_col)
-                pre_year_cols.append(pre_year_col)
-                # df column values
-                # columns = df_all.columns
-                df_in[pre_img_col] = df_all[f"val_img_{year:04d}_{nth:02d}"]
-                df_in[pre_doy_img_col] = df_all[f"doy_img_{year:04d}_{nth:02d}"]
-                df_in[pre_qa_img_col] = df_all[f"qa_img_{year:04d}_{nth:02d}"]
-                df_in[pre_year_col] = year
-                df_in[pre_year_col] = df_in[pre_year_col].astype(np.int16)
+                val_col = f"val_img_{year:04d}_{nth:02d}"
+                if val_col not in df_all.columns:
+                    logger.warning(f"pre_candidate ({candidate}) missing from df_all, skip it as a pre_img")
+                else:
+                    # df column names
+                    pre_img_col = f"{const.STR_PRE_IMG}_{cnt:02d}"
+                    pre_doy_img_col = f"{const.STR_PRE_DOY_IMG}_{cnt:02d}"
+                    pre_qa_img_col = f"{const.STR_PRE_QA_IMG}_{cnt:02d}"
+                    pre_year_col = f"{const.STR_PRE_YEAR}_{cnt:02d}"
+                    pre_img_cols.append(pre_img_col)
+                    pre_doy_img_cols.append(pre_doy_img_col)
+                    pre_qa_img_cols.append(pre_qa_img_col)
+                    pre_year_cols.append(pre_year_col)
+                    # df column values
+                    df_in[pre_img_col] = df_all[val_col]
+                    df_in[pre_doy_img_col] = df_all[f"doy_img_{year:04d}_{nth:02d}"]
+                    df_in[pre_qa_img_col] = df_all[f"qa_img_{year:04d}_{nth:02d}"]
+                    df_in[pre_year_col] = year
+                    df_in[pre_year_col] = df_in[pre_year_col].astype(np.int16)
 
             # next images candidates to be used
             candidate = can_comp_intvs[comp_gap_fill_intv + i + 1]
@@ -809,67 +817,97 @@ class LinearGapFillImgYearsQaSpace(ImgSpace):
             else:
                 year = candidate.year
                 nth = candidate.nth
-                # df column names
-                nxt_img_col = f"{const.STR_NXT_IMG}_{cnt:02d}"
-                nxt_doy_img_col = f"{const.STR_NXT_DOY_IMG}_{cnt:02d}"
-                nxt_qa_img_col = f"{const.STR_NXT_QA_IMG}_{cnt:02d}"
-                nxt_year_col = f"{const.STR_NXT_YEAR}_{cnt:02d}"
-                nxt_img_cols.append(nxt_img_col)
-                nxt_doy_img_cols.append(nxt_doy_img_col)
-                nxt_qa_img_cols.append(nxt_qa_img_col)
-                nxt_year_cols.append(nxt_year_col)
-                # df column values
-                df_in[nxt_img_col] = df_all[f"val_img_{year:04d}_{nth:02d}"]
-                df_in[nxt_doy_img_col] = df_all[f"doy_img_{year:04d}_{nth:02d}"]
-                df_in[nxt_qa_img_col] = df_all[f"qa_img_{year:04d}_{nth:02d}"]
-                df_in[nxt_year_col] = year
-                df_in[nxt_year_col] = df_in[nxt_year_col].astype(np.int16)
+                val_col = f"val_img_{year:04d}_{nth:02d}"
+                if val_col not in df_all.columns:
+                    logger.warning(f"next_candidate ({candidate}) missing from df_all, skip it as a nxt_img")
+                else:
+                    # df column names
+                    nxt_img_col = f"{const.STR_NXT_IMG}_{cnt:02d}"
+                    nxt_doy_img_col = f"{const.STR_NXT_DOY_IMG}_{cnt:02d}"
+                    nxt_qa_img_col = f"{const.STR_NXT_QA_IMG}_{cnt:02d}"
+                    nxt_year_col = f"{const.STR_NXT_YEAR}_{cnt:02d}"
+                    nxt_img_cols.append(nxt_img_col)
+                    nxt_doy_img_cols.append(nxt_doy_img_col)
+                    nxt_qa_img_cols.append(nxt_qa_img_col)
+                    nxt_year_cols.append(nxt_year_col)
+                    # df column values
+                    df_in[nxt_img_col] = df_all[val_col]
+                    df_in[nxt_doy_img_col] = df_all[f"doy_img_{year:04d}_{nth:02d}"]
+                    df_in[nxt_qa_img_col] = df_all[f"qa_img_{year:04d}_{nth:02d}"]
+                    df_in[nxt_year_col] = year
+                    df_in[nxt_year_col] = df_in[nxt_year_col].astype(np.int16)
 
         tgt_year = tgt_comp_intv.year
         tgt_nth = tgt_comp_intv.nth
-        df_in[const.STR_CUR_IMG] = df_all[f"val_img_{tgt_year:02d}_{tgt_nth:02d}"]
-        df_in[const.STR_CUR_META_DOY_IMG] = df_all[f"doy_img_{tgt_year:02d}_{tgt_nth:02d}"]
-        df_in[const.STR_CUR_META_QA_IMG] = df_all[f"qa_img_{tgt_year:02d}_{tgt_nth:02d}"]
-        df_in[const.STR_CUR_META_IDX_IMG] = df_all[f"idx_img_{tgt_year:02d}_{tgt_nth:02d}"]
+        df_in[const.STR_CUR_IMG] = df_all[f"val_img_{tgt_year:04d}_{tgt_nth:02d}"]
+        df_in[const.STR_CUR_META_DOY_IMG] = df_all[f"doy_img_{tgt_year:04d}_{tgt_nth:02d}"]
+        df_in[const.STR_CUR_META_QA_IMG] = df_all[f"qa_img_{tgt_year:04d}_{tgt_nth:02d}"]
+        df_in[const.STR_CUR_META_IDX_IMG] = df_all[f"idx_img_{tgt_year:04d}_{tgt_nth:02d}"]
         return df_in, pre_img_cols, pre_doy_img_cols, pre_qa_img_cols, \
             nxt_img_cols, nxt_doy_img_cols, nxt_qa_img_cols, pre_year_cols, nxt_year_cols
+
+    def _is_thermal_band(self):
+        if not self.in_comp_imgs:
+            return False
+        sample_name = os.path.basename(self.in_comp_imgs[0].band_file)
+        return (
+            f".{const.HLS_SR_TIR1}." in sample_name
+            or f".{const.HLS_SR_TIR2}." in sample_name
+            or f".{const.HLS_L30_TIR1}." in sample_name
+            or f".{const.HLS_L30_TIR2}." in sample_name
+        )
 
     def _select_candidates(self, df_in, pre_img_cols, pre_doy_img_cols, pre_qa_img_cols,
                            nxt_img_cols, nxt_doy_img_cols, nxt_qa_img_cols,
                            pre_year_cols, nxt_year_cols):
         logger.debug("_select_candidates pre replace with nan numba")
-        band_nd_vals = [self.info.nodata]
-        doy_nd_vals = [self.meta_doy_info.nodata, float(const.Zero)]
-        qa_nd_vals = [self.meta_qa_info.nodata]
-        arr_pre_bands = nb_util.replace(df_in[pre_img_cols].to_numpy(), band_nd_vals, np.nan)
-        arr_pre_doys = nb_util.replace(df_in[pre_doy_img_cols].to_numpy(), doy_nd_vals, np.nan)
-        arr_pre_qas = nb_util.replace(df_in[pre_qa_img_cols].to_numpy(), qa_nd_vals, np.nan)
+        band_nd_vals = [float(v) for v in (self.comp.invalid_data if (self.comp and self.comp.invalid_data) else [self.info.nodata])]
+        doy_nd_vals = [float(self.meta_doy_info.nodata), float(const.Zero)]
+        qa_nd_vals = [float(self.meta_qa_info.nodata)]
+        is_thermal = self._is_thermal_band()
+        n_rows = len(df_in)
 
-        arr_pre_years = df_in[pre_year_cols].to_numpy()
-        logger.debug("_select_candidates pre")
-        out_arr_pre_band, out_arr_pre_doy, out_arr_pre_qa, out_arr_pre_year = self._nb_get_candidates(
-            arr_pre_bands, arr_pre_doys, arr_pre_qas, arr_pre_years)
+        if len(pre_img_cols) > 0:
+            arr_pre_bands = nb_util.replace(df_in[pre_img_cols].to_numpy(), band_nd_vals, np.nan)
+            if not is_thermal:
+                # filter out-of-range optical values BEFORE candidate selection so fallback neighbors can be used
+                arr_pre_bands[(arr_pre_bands < 0) | (arr_pre_bands > 10000)] = np.nan
+            arr_pre_doys = nb_util.replace(df_in[pre_doy_img_cols].to_numpy(), doy_nd_vals, np.nan)
+            arr_pre_qas = nb_util.replace(df_in[pre_qa_img_cols].to_numpy(), qa_nd_vals, np.nan)
+            arr_pre_years = df_in[pre_year_cols].to_numpy()
+            logger.debug("_select_candidates pre")
+            out_arr_pre_band, out_arr_pre_doy, out_arr_pre_qa, out_arr_pre_year = self._nb_get_candidates(
+                arr_pre_bands, arr_pre_doys, arr_pre_qas, arr_pre_years)
+        else:
+            out_arr_pre_band = np.full((n_rows,), np.nan)
+            out_arr_pre_doy = np.full((n_rows,), np.nan)
+            out_arr_pre_qa = np.full((n_rows,), np.nan)
+            out_arr_pre_year = np.full((n_rows,), 0, dtype=np.int16)
 
-        logger.debug("_select_candidates nxt replace with nan numba")
-        arr_nxt_bands = nb_util.replace(df_in[nxt_img_cols].to_numpy(), band_nd_vals, np.nan)
-        arr_nxt_doys = nb_util.replace(df_in[nxt_doy_img_cols].to_numpy(), doy_nd_vals, np.nan)
-        arr_nxt_qas = nb_util.replace(df_in[nxt_qa_img_cols].to_numpy(), qa_nd_vals, np.nan)
-
-        arr_nxt_years = df_in[nxt_year_cols].to_numpy()
-        logger.debug("_select_candidates nxt")
-        out_arr_nxt_band, out_arr_nxt_doy, out_arr_nxt_qa, out_arr_nxt_year = self._nb_get_candidates(
-            arr_nxt_bands, arr_nxt_doys, arr_nxt_qas, arr_nxt_years)
+        if len(nxt_img_cols) > 0:
+            logger.debug("_select_candidates nxt replace with nan numba")
+            arr_nxt_bands = nb_util.replace(df_in[nxt_img_cols].to_numpy(), band_nd_vals, np.nan)
+            if not is_thermal:
+                arr_nxt_bands[(arr_nxt_bands < 0) | (arr_nxt_bands > 10000)] = np.nan
+            arr_nxt_doys = nb_util.replace(df_in[nxt_doy_img_cols].to_numpy(), doy_nd_vals, np.nan)
+            arr_nxt_qas = nb_util.replace(df_in[nxt_qa_img_cols].to_numpy(), qa_nd_vals, np.nan)
+            arr_nxt_years = df_in[nxt_year_cols].to_numpy()
+            logger.debug("_select_candidates nxt")
+            out_arr_nxt_band, out_arr_nxt_doy, out_arr_nxt_qa, out_arr_nxt_year = self._nb_get_candidates(
+                arr_nxt_bands, arr_nxt_doys, arr_nxt_qas, arr_nxt_years)
+        else:
+            out_arr_nxt_band = np.full((n_rows,), np.nan)
+            out_arr_nxt_doy = np.full((n_rows,), np.nan)
+            out_arr_nxt_qa = np.full((n_rows,), np.nan)
+            out_arr_nxt_year = np.full((n_rows,), 0, dtype=np.int16)
 
         logger.debug("set_fill_tgt_and_qa_simple replace with nan numba")
         arr_cur = nb_util.replace_1d(df_in[const.STR_CUR_IMG].to_numpy(), band_nd_vals, np.nan)
         arr_cur_qa = nb_util.replace_1d(df_in[const.STR_CUR_META_QA_IMG].to_numpy(), qa_nd_vals, np.nan)
 
-        # TODO, normally, the valid_range() should be ensured when preprocessing (applying cloud masking)
-        # here is a temporary solution to mask out invalid data for gap-filling and treat as NoData (out of range [0, 10000])
-        logger.debug("_select_candidates data_util.valid_range [0, 10000]")
-        arr_cur = data_util.valid_range(arr_cur, np.nan)
-        out_arr_pre_band = data_util.valid_range(out_arr_pre_band, np.nan)
-        out_arr_nxt_band = data_util.valid_range(out_arr_nxt_band, np.nan)
+        if not is_thermal:
+            logger.debug("_select_candidates data_util.valid_range [0, 10000]")
+            arr_cur = data_util.valid_range(arr_cur, np.nan)
 
         logger.debug("set_fill_tgt_and_qa_simple")
         arr_tgt, arr_qa = self._nb_set_tgt_qa(arr_cur, arr_cur_qa,
@@ -1306,7 +1344,9 @@ class LinearGapFillImgSpace(ImgSpace):
             then select required columns in df_all for interpolation
     """
 
-    def __init__(self, sat: Satellite, comp_rule: CompositeRule, intervals, val_imgs, doy_imgs, idx_imgs):
+    def __init__(self, sat: Satellite, comp_rule: CompositeRule, intervals, val_imgs, doy_imgs, idx_imgs,
+                 comp: Composite = None):
+        self.comp = comp
         self.comp_rule = comp_rule
         self.intervals = intervals
         self.doy_imgs = doy_imgs
@@ -1486,18 +1526,27 @@ class LinearGapFillImgSpace(ImgSpace):
     def _select_candidates(self, df_in, pre_img_cols, pre_doy_img_cols, nxt_img_cols, nxt_doy_img_cols):
         """ select valid previous/next candidates and corresponding doy values """
         logger.debug("_select_candidates pre replace with nan numba")
-        band_nd_vals = [self.info.nodata]
+        band_nd_vals = list(self.comp.invalid_data) if (hasattr(self, "comp") and self.comp and self.comp.invalid_data) else [self.info.nodata]
         doy_nd_vals = [self.meta_doy_info.nodata]
+        n_rows = len(df_in)
 
-        logger.debug("_select_candidates pre")
-        arr_pre_bands = nb_util.replace(df_in[pre_img_cols].to_numpy(), band_nd_vals, np.nan)
-        arr_pre_doys = nb_util.replace(df_in[pre_doy_img_cols].to_numpy(), doy_nd_vals, np.nan)
-        out_arr_pre_band, out_arr_pre_doy = self._nb_get_candidates(arr_pre_bands, arr_pre_doys)
+        if len(pre_img_cols) > 0:
+            logger.debug("_select_candidates pre")
+            arr_pre_bands = nb_util.replace(df_in[pre_img_cols].to_numpy(), band_nd_vals, np.nan)
+            arr_pre_doys = nb_util.replace(df_in[pre_doy_img_cols].to_numpy(), doy_nd_vals, np.nan)
+            out_arr_pre_band, out_arr_pre_doy = self._nb_get_candidates(arr_pre_bands, arr_pre_doys)
+        else:
+            out_arr_pre_band = np.full((n_rows,), np.nan)
+            out_arr_pre_doy = np.full((n_rows,), np.nan)
 
-        logger.debug("_select_candidates nxt")
-        arr_nxt_bands = nb_util.replace(df_in[nxt_img_cols].to_numpy(), band_nd_vals, np.nan)
-        arr_nxt_doys = nb_util.replace(df_in[nxt_doy_img_cols].to_numpy(), doy_nd_vals, np.nan)
-        out_arr_nxt_band, out_arr_nxt_doy = self._nb_get_candidates(arr_nxt_bands, arr_nxt_doys)
+        if len(nxt_img_cols) > 0:
+            logger.debug("_select_candidates nxt")
+            arr_nxt_bands = nb_util.replace(df_in[nxt_img_cols].to_numpy(), band_nd_vals, np.nan)
+            arr_nxt_doys = nb_util.replace(df_in[nxt_doy_img_cols].to_numpy(), doy_nd_vals, np.nan)
+            out_arr_nxt_band, out_arr_nxt_doy = self._nb_get_candidates(arr_nxt_bands, arr_nxt_doys)
+        else:
+            out_arr_nxt_band = np.full((n_rows,), np.nan)
+            out_arr_nxt_doy = np.full((n_rows,), np.nan)
 
         logger.debug("_replace with nan numba cur")
         arr_cur = nb_util.replace_1d(df_in[const.STR_CUR_IMG].to_numpy(), band_nd_vals, np.nan)
@@ -1534,9 +1583,9 @@ class LinearGapFillImgSpace(ImgSpace):
         # Griffiths, P., et al. (2019). "Intra-annual reflectance composites from Sentinel-2 and Landsat for
         # national-scale crop and land cover mapping." Remote Sensing of Environment 220: 135-151.
         size = len(arr_cur)
-        out_arr_cur = arr_cur
-        out_arr_meta_idx = arr_cur_meta_idx
-        out_arr_meta_doy = arr_cur_meta_doy
+        out_arr_cur = arr_cur.copy()
+        out_arr_meta_idx = arr_cur_meta_idx.copy()
+        out_arr_meta_doy = arr_cur_meta_doy.copy()
         for i in range(0, size):
             # only process target pixels, we need to make sure that the set_fill_tgt_qa() method has set the target and
             # qa correctly and all the target pixels are eligible for filling, otherwise, exceptions may be thrown
@@ -1555,11 +1604,11 @@ class LinearGapFillImgSpace(ImgSpace):
             range_doy = nxt_doy - pre_doy
             delt_doy = cur_doy - pre_doy
 
-            if range_doy == 0:
-                raise ValueError("range_doy is 0, there must be something wrong with the DOY images!")
+            if range_doy <= 0:
+                continue
 
             doy_factor = delt_doy / range_doy
-            cur = doy_factor * range_sr + pre
+            cur = round(doy_factor * range_sr + pre)
 
             out_arr_cur[i] = cur
             out_arr_meta_idx[i] = const.META_FILL_VALUE  # set fill value for meta img

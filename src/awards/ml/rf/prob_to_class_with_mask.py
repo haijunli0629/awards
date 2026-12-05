@@ -33,12 +33,13 @@ def core_prob_to_class_with_mask(arr, arr_mask, class_ids, prob_thresholds):
         a_id = class_ids[i]
         prob = prob_thresholds[i]
         logger.info("core_prob_to_class_with_mask, current class_id: %s, current prob: %s" % (a_id, prob))
-        # keep the class id where prob >= threshold
-        # tmp_pos_df = df[(df[COL_MASK] == a_id) & (df[COL_PROB] >= prob)]
-        # change class id as 0 where prob < threshold
-        tmp_neg_df = df[(df[COL_MASK] == a_id) & (df[COL_PROB] < prob)]
+        # change class id as 0 where prob < threshold (excluding 255 NoData)
+        tmp_neg_df = df[(df[COL_MASK] == a_id) & (df[COL_PROB] < prob) & (df[COL_PROB] != 255)]
         tmp_neg_index = tmp_neg_df.index
         df.loc[tmp_neg_index, COL_CLASS_ID] = OTHER_CLASS_ID
+
+    # explicitly preserve UInt8_NoData (255)
+    df.loc[(df[COL_MASK] == 255) | (df[COL_PROB] == 255), COL_CLASS_ID] = 255
 
     return df[COL_CLASS_ID].to_numpy()
 

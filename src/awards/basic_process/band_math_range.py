@@ -36,7 +36,7 @@ def do(infile, outfile, min_val=None, max_val=None, dtype=None, nodata=None):
     func.mkdir_for_file(outfile)
     basic_cmd = const.GDAL_CALC + ' --overwrite --quiet --format=gtiff --type=%s --NoDataValue=%s ' \
                 '--co="BIGTIFF=YES" --co="COMPRESS=LZW" --co="PREDICTOR=2" --co="TILED=YES" ' % (dtype, nodata)
-    expression = "A * logical_and( A>= %s, A <= %s)" % (min_val, max_val)
+    expression = "numpy.where(logical_and(A >= %s, A <= %s), A, %s)" % (min_val, max_val, nodata)
     cmd_args = '-A "%s" --outfile="%s" --calc="%s"' % (infile, outfile, expression)
     cmd = [basic_cmd + cmd_args]
     func.run_cmd(cmd, shell=True)

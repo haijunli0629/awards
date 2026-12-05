@@ -140,7 +140,7 @@ def main():
             total_cnt_out = len(files)  # number of batches
     total_cnt_out = comm.bcast(total_cnt_out, root=ROOT)
 
-    if not with_overwrite and total_cnt_out == out_count_of_files:
+    if not with_overwrite and out_count_of_files > 0 and total_cnt_out == out_count_of_files:
         logger.warning(f"not overwrite and total_cnt_out == out_cnt_of_files ({total_cnt_out}), "
                        f"all should have done, exit.")
         return

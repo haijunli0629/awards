@@ -64,8 +64,8 @@ def process_single_band(sat: Satellite, year, granule_dirs, infiles,
             meta_granule_outfile = f"{outdir}/{out_prefix}.{i:02d}.{const.STR_META_GRANULE_LIST}-{out_bandname}.csv"
         else:
             meta_idx_outfile = "%s/%s.%02d.%s.tif" % (outdir, out_prefix, i, const.STR_META_IDX)
-            meta_qa_outfile = "%s/%s.%02d.%s.tif" % (outdir, out_prefix, i, const.STR_META_DOY)
-            meta_doy_outfile = "%s/%s.%02d.%s.tif" % (outdir, out_prefix, i, const.STR_META_QA)
+            meta_doy_outfile = "%s/%s.%02d.%s.tif" % (outdir, out_prefix, i, const.STR_META_DOY)
+            meta_qa_outfile = "%s/%s.%02d.%s.tif" % (outdir, out_prefix, i, const.STR_META_QA)
             meta_granule_outfile = "%s/%s.%02d.%s.csv" % (outdir, out_prefix, i, const.STR_META_GRANULE_LIST)
         comp_outfile = "%s/%s.%02d.%s.tif" % (outdir, out_prefix, i, out_bandname)
         if not with_overwrite and file_util.exists(comp_outfile) and file_util.exists(meta_idx_outfile) \
@@ -296,11 +296,11 @@ def composite_in_batch(img_space: ImgSpace, batch_idx_in_rank, batch_size_in_hei
         tmp_comp_qa_2d = np.reshape(restored_comp_qa, (ysize, xsize))
         res_comp_qa_tup_list.append((idx.idx, xoff, yoff, tmp_comp_qa_2d))
 
-        # retrieve doy from idx
+        # retrieve doy from idx (compare against immutable restored_comp_idx to avoid cascading overwrites)
         if idx_doy_dict is not None:
-            arr_doy = restored_comp_idx.copy()
-            for i, doy in idx_doy_dict.items():
-                arr_doy = np.where(arr_doy == i, doy, arr_doy)
+            arr_doy = np.full_like(restored_comp_idx, const.Int16_NoData)
+            for gran_idx, doy in idx_doy_dict.items():
+                arr_doy = np.where(restored_comp_idx == gran_idx, doy, arr_doy)
             tmp_comp_doy_2d = np.reshape(arr_doy, (ysize, xsize))
             res_comp_doy_tup_list.append((idx.idx, xoff, yoff, tmp_comp_doy_2d))
 

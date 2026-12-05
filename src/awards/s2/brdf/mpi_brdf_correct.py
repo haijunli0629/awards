@@ -69,7 +69,7 @@ def _correct_in_batch(sat, img_info: ImgBasicInfo,
     df_dict = mpi_util.send_recv_img_space_x_arr(img_space, width, height,
                                                  batch_size_in_height, batch_size_in_width,
                                                  n_batch, n_batch_height, n_batch_width, rank_cnt,
-                                                 batch_idx_in_rank, tag_str="brdf", check_dtype=False, as_dtype=False)
+                                                 with_invalid=False, tag_str="brdf", check_dtype=False, as_dtype=False)
 
     nodata = img_info.nodata
     if nodata is None:
@@ -98,14 +98,15 @@ def _correct_in_batch(sat, img_info: ImgBasicInfo,
         # get the array for current batch idx
         cur_df = df_dict[idx.idx]
         arr_in_int = cur_df[const.STR_SR].values  # the 'SR' column in df
-        arr_mask = np.ma.masked_not_equal(arr_in_int, nodata).mask
+        arr_mask = (arr_in_int != nodata).astype(np.uint8)
 
         arr_in = arr_in_int / SR_SCALE  # scale to 0-1 for calculation
         arr_sza = cur_df[const.ANGLE_SZA].values / ANGLE_SCALE
         arr_saa = cur_df[const.ANGLE_SAA].values / ANGLE_SCALE
         arr_vza = cur_df[const.ANGLE_VZA].values / ANGLE_SCALE
         arr_vaa = cur_df[const.ANGLE_VAA].values / ANGLE_SCALE
-        arr_nbar = brdf_correct.core_calculation(brdf_param, arr_in, arr_sza, arr_saa, arr_vza, arr_vaa, arr_mask)
+        arr_nbar = brdf_correct.core_calculation(brdf_param, arr_in, arr_sza, arr_saa, arr_vza, arr_vaa, arr_mask,
+                                                 nodata=const.Int16_NoData)
         # we don't limit the range in 0-10000, which should depend on user's choice
         # for example, when apply cloud mask to NBAR, we will apply the range limit
         # arr_nbar[arr_nbar > SR_SCALE] = SR_SCALE    # upper limit as 10,000

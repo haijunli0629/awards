@@ -328,12 +328,14 @@ def _comp_batch(deg_img_space: DegTilingImgSpace, doy_img_space: ImgSpace, qa_im
         logger.info("read deg_img_space...")
         df_input = deg_img_space.read_as_df(xoff=xoff, yoff=yoff, xsize=xsize, ysize=ysize)
         ini_rows = len(df_input)
+        # validate to float64 with NaN for invalid_data BEFORE QA masking so mask_by_qa never narrows NaN into int16
+        df_input_valid = _mpi_band.validate_df_input(df_input, composite.invalid_data)
 
         # mask df_input with QA layer
         logger.info("read qa_img_space...")
         df_qa = qa_img_space.read_as_df(xoff=xoff, yoff=yoff, xsize=xsize, ysize=ysize)
-        # df_input_msked = strategy.mask_by_qa(df=df_input, df_qa=df_qa)
-        df_input_msked = nb_util.mask_by_qa_df(df=df_input, df_qa=df_qa)
+        df_qa_valid = df_qa.iloc[df_input_valid.index]
+        df_input_msked = nb_util.mask_by_qa_df(df=df_input_valid, df_qa=df_qa_valid)
         df_input_msked_valid = _mpi_band.validate_df_input(df_input_msked, composite.invalid_data)  # remove rows with all Nan
         arr_input_idx = df_input_msked_valid.index
         df_input_qa = df_qa.iloc[arr_input_idx]

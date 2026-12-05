@@ -100,7 +100,7 @@ def get_granules_files(base_indir, year, tile, band_str, composite: Composite):
     s30_granule_dirs = []
     if band_str in const.HLS_S30_BAND_DICT:
         s30_granule_dirs = file_util.list_dirs(s30_indir, suffix="v2.0", recursive=False)
-        if len(l30_granule_dirs) == 0:
+        if len(s30_granule_dirs) == 0:
             logger.warning("no s30_granule_dirs found in s30_indir [%s], skip." % s30_indir)
 
         s30_bandname = const.HLS_S30_BAND_DICT[band_str]

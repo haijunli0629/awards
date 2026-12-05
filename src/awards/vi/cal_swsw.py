@@ -55,7 +55,7 @@ def main():
                         "--swir1",
                         required=True,
                         help="swir1 band input file")
-    parser.add_argument("-swir1",
+    parser.add_argument("-swir1b",
                         "--swir1_band",
                         required=True,
                         help="swir1 band index")
@@ -63,7 +63,7 @@ def main():
                         "--swir2",
                         required=True,
                         help="swir2 band input file")
-    parser.add_argument("-swir2",
+    parser.add_argument("-swir2b",
                         "--swir2_band",
                         required=True,
                         help="swir2 band index")

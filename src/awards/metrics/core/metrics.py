@@ -97,9 +97,9 @@ def av_std_between(a_band, a_met_lower, a_met_upper, ddof=1):
         # while np.nanstd default ddof=0, use N for STD calculation, there to make sure the consistency with df.std
         # we use ddof=1 (use N-1) for STD calculation
         std_val = nb_util.nan_std(a=row_filter, ddof=ddof)
-        if np.isnan(std_val):
+        if np.isnan(std_val) and not np.isnan(out_av[i]):
             # when only 1 observation left, the std should be 0.
-            std_val = 0
+            std_val = 0.0
         out_std[i] = std_val
     return out_av, out_std
 
@@ -125,6 +125,12 @@ def av_std_by_col_idx(a_band, a_idx_lower, a_idx_upper, ddof=1):
     for i in range(n_row):
         lower = a_idx_lower[i]
         upper = a_idx_upper[i]
+        if lower < 0 or upper < 0 or lower >= n_col or upper >= n_col:
+            out_av[i] = np.nan
+            out_std[i] = np.nan
+            out_band_lower[i] = np.nan
+            out_band_upper[i] = np.nan
+            continue
         lower, upper = _ensure_lower_upper(lower, upper)
         row = a_band[i]
         row_filter = row[lower:upper + 1]
@@ -132,7 +138,10 @@ def av_std_by_col_idx(a_band, a_idx_lower, a_idx_upper, ddof=1):
         # df.std default ddof=1, use N-1 for STD calculation
         # while np.nanstd default ddof=0, use N for STD calculation, there to make sure the consistency with df.std
         # we use ddof=1 (use N-1) for STD calculation
-        out_std[i] = nb_util.nan_std(a=row_filter, ddof=ddof)
+        std_val = nb_util.nan_std(a=row_filter, ddof=ddof)
+        if np.isnan(std_val) and not np.isnan(out_av[i]):
+            std_val = 0.0
+        out_std[i] = std_val
         # get the band values corresponding to the VI stats
         out_band_lower[i] = row[lower]
         out_band_upper[i] = row[upper]
@@ -161,11 +170,17 @@ def _nan_percentile_with_idx(arr, q):
     @param q: percentiles to be calculated, could be a number or a list of numbers
     @return:
     """
+    # work on a copy so caller arrays/views are never mutated in-place
+    arr = np.array(arr, dtype=np.float64, copy=True)
     # valid (non NaN) observations along the first axis
     valid_obs = np.sum(np.isfinite(arr), axis=0)
-    max_val = np.nanmax(arr)  # replace NaN with maximum
-    arr[np.isnan(arr)] = max_val
+    if np.any(valid_obs > 0):
+        max_val = np.nanmax(arr)  # replace NaN with maximum
+        arr[np.isnan(arr)] = max_val
+    else:
+        arr[:] = 0.0
     arr = np.sort(arr, axis=0)  # sort - former NaNs will move to the end
+    valid_obs_safe = np.maximum(valid_obs, 1)
 
     # loop over requested quantiles
     if type(q) is list:
@@ -181,7 +196,7 @@ def _nan_percentile_with_idx(arr, q):
     for i in range(len(qs)):
         quant = qs[i]
         # desired position as well as floor and ceiling of it
-        k_arr = (valid_obs - 1) * (quant / 100.0)
+        k_arr = (valid_obs_safe - 1) * (quant / 100.0)
         f_arr = np.floor(k_arr).astype(np.int32)
         c_arr = np.ceil(k_arr).astype(np.int32)
         fc_equal_k_mask = f_arr == c_arr
@@ -193,6 +208,7 @@ def _nan_percentile_with_idx(arr, q):
 
         # if floor == ceiling take floor value
         quant_arr[fc_equal_k_mask] = _zvalue_from_index(arr=arr, ind=k_arr.astype(np.int32))[fc_equal_k_mask]
+        quant_arr[valid_obs == 0] = np.nan
 
         # get the corresponding index of the closest value to percentiles values, which will be used to retrieve band
         #   values (based on NDVI ranking) later
@@ -212,11 +228,17 @@ def _nan_percentile(arr, q, interpolation='nearest'):
     @param q: percentiles to be calculated, could be a number or a list of numbers
     @return:
     """
+    # work on a copy so caller arrays/views are never mutated in-place
+    arr = np.array(arr, dtype=np.float64, copy=True)
     # valid (non NaN) observations along the first axis
     valid_obs = np.sum(np.isfinite(arr), axis=0)
-    max_val = np.nanmax(arr)  # replace NaN with maximum
-    arr[np.isnan(arr)] = max_val
+    if np.any(valid_obs > 0):
+        max_val = np.nanmax(arr)  # replace NaN with maximum
+        arr[np.isnan(arr)] = max_val
+    else:
+        arr[:] = 0.0
     arr = np.sort(arr, axis=0)  # sort - former NaNs will move to the end
+    valid_obs_safe = np.maximum(valid_obs, 1)
 
     # loop over requested quantiles
     if type(q) is list:
@@ -231,29 +253,27 @@ def _nan_percentile(arr, q, interpolation='nearest'):
     for i in range(len(qs)):
         quant = qs[i]
         # desired position as well as floor and ceiling of it
-        k_arr = (valid_obs - 1) * (quant / 100.0)
+        k_arr = (valid_obs_safe - 1) * (quant / 100.0)
         nearest_arr = np.around(k_arr).astype(np.int32)
         f_arr = np.floor(k_arr).astype(np.int32)
         c_arr = np.ceil(k_arr).astype(np.int32)
         fc_equal_k_mask = f_arr == c_arr
 
-        # linear interpolation (like numpy percentile) takes the fractional part of desired position
-        floor_val = _zvalue_from_index(arr=arr, ind=f_arr) * (c_arr - k_arr)
-        ceil_val = _zvalue_from_index(arr=arr, ind=c_arr) * (k_arr - f_arr)
-        quant_arr = floor_val + ceil_val  # if floor == ceiling take floor value
-
-        # other options for interpolation
         if interpolation == 'linear':
-            quant_arr = _zvalue_from_index(arr=arr, ind=k_arr.astype(np.int32))
+            floor_val = _zvalue_from_index(arr=arr, ind=f_arr) * (c_arr - k_arr)
+            ceil_val = _zvalue_from_index(arr=arr, ind=c_arr) * (k_arr - f_arr)
+            quant_arr = floor_val + ceil_val
+            quant_arr[fc_equal_k_mask] = _zvalue_from_index(arr=arr, ind=f_arr)[fc_equal_k_mask]
         elif interpolation == 'nearest':
             quant_arr = _zvalue_from_index(arr=arr, ind=nearest_arr)
         elif interpolation == 'lowest':
             quant_arr = _zvalue_from_index(arr=arr, ind=f_arr)
         elif interpolation == 'highest':
             quant_arr = _zvalue_from_index(arr=arr, ind=c_arr)
+        else:
+            raise ValueError(f"unsupported interpolation method: {interpolation}")
 
-
-        quant_arr[fc_equal_k_mask] = quant_arr[fc_equal_k_mask]
+        quant_arr[valid_obs == 0] = np.nan
         out_arr_per.append(quant_arr)
     return np.array(out_arr_per)
 
@@ -332,7 +352,7 @@ def calc_met_band(df, invalid_data: List = None, height=None, width=None):
     df_band_met[const.M_2ND_MIN] = arr_smin
 
     logger.info("get percentiles/2nd-max/2nd-min stats values 3d...")
-    arr_band_vals_3d = np.reshape(arr_band_vals.T, (-1, height, width))
+    arr_band_vals_3d = np.reshape(arr_band_vals.copy().T, (-1, height, width))
     out_arr_per = _nan_percentile(arr_band_vals_3d, q=list(PERCENTILES_DICT.values()))
     logger.info("get percentiles/2nd-max/2nd-min stats values 3d done...")
 
@@ -461,7 +481,7 @@ def calc_met_band_vi_rank(df_band: pd.DataFrame, df_vi: pd.DataFrame, invalid_da
         arr_idx_per = _get_first_col_idx_by_vals(arr_sorted_vi, vals)  # get corresponding column idx in Band df
         df_all_idx[per_name] = arr_idx_per  # get corresponding column idx in Band df
         # band values corresponding to idx of the percentiles of VI
-        df_stat[f"{per_name}.{vi}"] = nb_util.retrieve_val_by_col_idx(arr_sorted_band, arr_idx_per)
+        df_stat[f"{per_name}.{vi}"] = nb_util.retrieve_val_by_col_idx(arr_sorted_band, arr_idx_per).round()
 
     logger.info("cal 2nd-max/2nd-min and corresponding band values...")
     # sort to get the 2nd max
@@ -469,13 +489,13 @@ def calc_met_band_vi_rank(df_band: pd.DataFrame, df_vi: pd.DataFrame, invalid_da
     df_vi_stat[const.M_2ND_MAX] = arr_vi_smax
     arr_idx_2nd_max = _get_first_col_idx_by_vals(arr_sorted_vi, arr_vi_smax)
     df_all_idx[const.M_2ND_MAX] = arr_idx_2nd_max
-    df_stat[f"{const.M_2ND_MAX}.{vi}"] = nb_util.retrieve_val_by_col_idx(arr_sorted_band, arr_idx_2nd_max)
+    df_stat[f"{const.M_2ND_MAX}.{vi}"] = nb_util.retrieve_val_by_col_idx(arr_sorted_band, arr_idx_2nd_max).round()
 
     # sort to get the 2nd min
     df_vi_stat[const.M_2ND_MIN] = arr_vi_smin
     arr_idx_2nd_min = _get_first_col_idx_by_vals(arr_sorted_vi, arr_vi_smin)
     df_all_idx[const.M_2ND_MIN] = arr_idx_2nd_min
-    df_stat[f"{const.M_2ND_MIN}.{vi}"] = nb_util.retrieve_val_by_col_idx(arr_sorted_band, arr_idx_2nd_min)
+    df_stat[f"{const.M_2ND_MIN}.{vi}"] = nb_util.retrieve_val_by_col_idx(arr_sorted_band, arr_idx_2nd_min).round()
 
     # ------------------------------------------------- get stats of bands after VI ranking
     logger.info(f"cal av/std stats based on VI ({vi}) ranking...")
@@ -489,11 +509,9 @@ def calc_met_band_vi_rank(df_band: pd.DataFrame, df_vi: pd.DataFrame, invalid_da
 
         arr_col_idx_lower = df_all_idx[stat_key_1].to_numpy()
         arr_col_idx_upper = df_all_idx[stat_key_2].to_numpy()
-        av, std, band_lower, band_upper = av_std_by_col_idx(arr_sorted_band, arr_col_idx_lower, arr_col_idx_upper)
+        av, std, _, _ = av_std_by_col_idx(arr_sorted_band, arr_col_idx_lower, arr_col_idx_upper)
         df_stat[f"{stat_col_1}.{vi}"] = av.round()
         df_stat[f"{stat_col_2}.{vi}"] = std.round()
-        df_stat[f"{stat_key_1}.{vi}"] = band_lower.round()
-        df_stat[f"{stat_key_2}.{vi}"] = band_upper.round()
 
     logger.info("get amplitude stats corresponding to VI idx...")
     # amplitude
@@ -514,7 +532,8 @@ def calc_met_band_vi_rank_by_idx(df_band: pd.DataFrame, arr_sorted_vi_idx, df_al
                                  invalid_data: List = None, vi="ndvi"):
     logger.info(f"metrics.calc_met_band_vi_rank_by_idx, vi: {vi} ...")
     df_band = nb_util.replace_df(df_band, invalid_data, np.nan)
-    all_nan_idx = df_band[df_band.isnull().all(axis=1)].index
+    invalid_vi_mask = (df_all_idx < 0).any(axis=1)
+    all_nan_idx = df_band[df_band.isnull().all(axis=1) | invalid_vi_mask.to_numpy()].index
 
     logger.info("sort vi and reset_arr_by_idx for band values...")
     arr_sorted_band = reset_arr_by_idx(arr_sorted_vi_idx, df_band.to_numpy())  # retrieve corresponding band values
@@ -529,15 +548,15 @@ def calc_met_band_vi_rank_by_idx(df_band: pd.DataFrame, arr_sorted_vi_idx, df_al
         per_name = key
         arr_idx_per = df_all_idx[per_name].to_numpy()  # get corresponding column idx in Band df
         # band values corresponding to idx of the percentiles of VI
-        df_stat[f"{per_name}.{vi}"] = nb_util.retrieve_val_by_col_idx(arr_sorted_band, arr_idx_per)
+        df_stat[f"{per_name}.{vi}"] = nb_util.retrieve_val_by_col_idx(arr_sorted_band, arr_idx_per).round()
 
     logger.info("get band values corresponding to 2nd-max/2nd-min of VI by df_all_idx...")
     arr_idx_2nd_max = df_all_idx[const.M_2ND_MAX].to_numpy()
-    df_stat[f"{const.M_2ND_MAX}.{vi}"] = nb_util.retrieve_val_by_col_idx(arr_sorted_band, arr_idx_2nd_max)
+    df_stat[f"{const.M_2ND_MAX}.{vi}"] = nb_util.retrieve_val_by_col_idx(arr_sorted_band, arr_idx_2nd_max).round()
 
     # sort to get the 2nd min
-    arr_idx_2nd_max = df_all_idx[const.M_2ND_MIN].to_numpy()
-    df_stat[f"{const.M_2ND_MIN}.{vi}"] = nb_util.retrieve_val_by_col_idx(arr_sorted_band, arr_idx_2nd_max)
+    arr_idx_2nd_min = df_all_idx[const.M_2ND_MIN].to_numpy()
+    df_stat[f"{const.M_2ND_MIN}.{vi}"] = nb_util.retrieve_val_by_col_idx(arr_sorted_band, arr_idx_2nd_min).round()
 
     # ------------------------------------------------- get stats of bands after VI ranking
     logger.info(f"get av/std stats corresponding to VI ({vi}) by df_all_idx...")
@@ -551,11 +570,9 @@ def calc_met_band_vi_rank_by_idx(df_band: pd.DataFrame, arr_sorted_vi_idx, df_al
 
         arr_col_idx_lower = df_all_idx[stat_key_1].to_numpy()
         arr_col_idx_upper = df_all_idx[stat_key_2].to_numpy()
-        av, std, band_lower, band_upper = av_std_by_col_idx(arr_sorted_band, arr_col_idx_lower, arr_col_idx_upper)
+        av, std, _, _ = av_std_by_col_idx(arr_sorted_band, arr_col_idx_lower, arr_col_idx_upper)
         df_stat[f"{stat_col_1}.{vi}"] = av.round()
         df_stat[f"{stat_col_2}.{vi}"] = std.round()
-        df_stat[f"{stat_key_1}.{vi}"] = band_lower.round()
-        df_stat[f"{stat_key_2}.{vi}"] = band_upper.round()
 
     logger.info("get amplitude stats corresponding to VI idx...")
     # amplitude
@@ -702,7 +719,7 @@ def calc_vi_info_dict(vi_img_space: ImgSpace,
         arr_input_idx = df_vi.index  # initial index
 
         arr_sorted_vi_idx, df_all_idx, df_vi_stat = get_band_vi_rank_idx(
-            df_vi, invalid_data, batch_size_in_height, batch_size_in_width)
+            df_vi, invalid_data, ysize, xsize)
         dict_idx_vi_tup[idx.idx] = (df_vi, arr_sorted_vi_idx, df_all_idx, df_vi_stat)
 
         # bands corresponding to ranked VI
@@ -725,12 +742,12 @@ def calc_vi_info_dict(vi_img_space: ImgSpace,
 
 
 def calc_metrics_all_in_batch(img_space: ImgSpace, dict_vi_info: dict, batch_idx_in_rank, batch_size_in_height,
-                              batch_size_in_width, with_invalid=False, vi="NDVI", with_vi_rank=True):
+                              batch_size_in_width, with_invalid=False, vi="NDVI", with_vi_rank=True,
+                              invalid_data: List = None):
     info = img_space.info
     width = info.width
     height = info.height
-    # nodata = list(map(int, [info.nodata, const.Zero]))
-    nodata = [int(info.nodata), const.Zero]
+    nodata = [int(info.nodata)] if invalid_data is None else list(invalid_data)
 
     i = 0
     cnt = len(batch_idx_in_rank)
@@ -764,7 +781,7 @@ def calc_metrics_all_in_batch(img_space: ImgSpace, dict_vi_info: dict, batch_idx
                              f"after _mpi_band.validate_df_input")
 
         tmp_df_stat_band, tmp_df_stat_vi_rank = calc_all(
-            df_band, nodata, batch_size_in_height, batch_size_in_width, arr_sorted_vi_idx, df_all_idx, vi, with_vi_rank)
+            df_band, nodata, ysize, xsize, arr_sorted_vi_idx, df_all_idx, vi, with_vi_rank)
 
         # TMP CODE
         # outdir = r"Z:\data\HLS.out\test.stat.C30.med.deg.fill.met.tmp.N40W100.nodata.fix.batch\2021.01-2021.52\N40W100\CF_1_Week"

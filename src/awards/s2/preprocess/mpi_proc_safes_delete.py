@@ -240,8 +240,11 @@ def do_parallel(indir, pattern, with_overwrite=False):
         tgt_dirs = dirs
 
     total_cnt = len(tgt_dirs)  # number of batches
+    if total_cnt == 0:
+        logger.warning(f"no SAFE dirs matched pattern ({pattern}) in indir ({indir}), skip.")
+        return
     batch_idx_in_rank = mpi_util.cal_batch_idx_in_rank(total_cnt, rank_size, rank, with_round_robin=True)
-    cur_dirs = np.array(dirs)[batch_idx_in_rank]
+    cur_dirs = np.array(tgt_dirs)[batch_idx_in_rank]
     run_batch(cur_dirs, with_overwrite)
 
 

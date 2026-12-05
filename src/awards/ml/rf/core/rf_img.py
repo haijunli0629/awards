@@ -100,7 +100,7 @@ class RfMultiDirImgSpace:
             raise ValueError(f"cnt_feat ({cnt_feat}) != cnt_feat_uniq ({cnt_feat_uniq}, there are duplicated metrics")
         cnt_train_feat = len(train_feats)
         cnt_train_feat_uniq = len(uniq_train_feats)
-        if cnt_feat != cnt_feat_uniq:
+        if cnt_train_feat != cnt_train_feat_uniq:
             raise ValueError(f"cnt_train_feat ({cnt_train_feat}) != cnt_train_feat_uniq ({cnt_train_feat_uniq}, "
                              f"there are duplicated train feats")
 
@@ -313,7 +313,7 @@ class RfMetMultiDirImgSpace:
             raise ValueError(f"cnt_met ({cnt_met}) != cnt_met_uniq ({cnt_met_uniq}, there are duplicated metrics")
         cnt_train_met = len(train_feats)
         cnt_train_met_uniq = len(uniq_train_features)
-        if cnt_met != cnt_met_uniq:
+        if cnt_train_met != cnt_train_met_uniq:
             raise ValueError(f"cnt_train_met ({cnt_train_met}) != cnt_train_met_uniq ({cnt_train_met_uniq}, "
                              f"there are duplicated train metrics")
 
@@ -503,7 +503,7 @@ class RfMetBufMultiDirImgSpace:
             raise ValueError(f"cnt_met ({cnt_met}) != cnt_met_uniq ({cnt_met_uniq}, there are duplicated metrics")
         cnt_train_met = len(train_feats)
         cnt_train_met_uniq = len(uniq_train_features)
-        if cnt_met != cnt_met_uniq:
+        if cnt_train_met != cnt_train_met_uniq:
             raise ValueError(f"cnt_train_met ({cnt_train_met}) != cnt_train_met_uniq ({cnt_train_met_uniq}, "
                              f"there are duplicated train metrics")
 
@@ -736,7 +736,7 @@ class RfMetMultiSatDirImgSpace:
             raise ValueError(f"cnt_input ({cnt_input}) != cnt_input_uniq ({cnt_input_uniq}, there are duplicated metrics")
         cnt_train = len(train_feats)
         cnt_train_uniq = len(uniq_train_features)
-        if cnt_input != cnt_input_uniq:
+        if cnt_train != cnt_train_uniq:
             raise ValueError(f"cnt_train ({cnt_train}) != cnt_train_uniq ({cnt_train_uniq}, "
                              f"there are duplicated train metrics")
 

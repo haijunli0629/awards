@@ -61,7 +61,7 @@ def core_calculation_fixed_lat(param: BrdfParam,
 # @nb.jit(nopython=True, parallel=True)
 @nb.jit(nopython=True, parallel=False)
 def _core_calculation_numba(arr_in, arr_sza, arr_saa, arr_vza, arr_vaa, arr_mask,
-                            f_iso, f_vol, f_geo):
+                            f_iso, f_vol, f_geo, nodata=const.Int16_NoData):
     arr_norm_vza = np.zeros(shape=arr_in.shape)  # normalized to nadir view, vza = 0
     # view-solar relative azimuth angle
     arr_raa = arr_vaa - arr_saa
@@ -77,15 +77,27 @@ def _core_calculation_numba(arr_in, arr_sza, arr_saa, arr_vza, arr_vaa, arr_mask
     arr_c_denominators = c_factor.cal_modis_sr_term(sza=arr_sza, vza=arr_vza, raa=arr_raa,
                                                     f_iso=f_iso, f_vol=f_vol, f_geo=f_geo)
     arr_c_factors = arr_c_numerators / arr_c_denominators
-    # NBAR with scale of 10000, and mask of nodata
-    arr_nbar = (arr_c_factors * arr_in * SR_SCALE * arr_mask).astype(np.int16)
-    return arr_nbar
+    # NBAR with scale of 10000; clip to safe int16 range before casting and write nodata on masked pixels
+    raw_nbar = arr_c_factors * arr_in * SR_SCALE
+    out = np.empty(arr_in.shape, dtype=np.int16)
+    for i in range(arr_in.size):
+        if arr_mask.flat[i] == 0 or np.isnan(raw_nbar.flat[i]):
+            out.flat[i] = nodata
+        else:
+            v = round(raw_nbar.flat[i])
+            if v > 32767:
+                v = 32767
+            elif v < -32767:
+                v = -32767
+            out.flat[i] = np.int16(v)
+    return out
 
 
 def core_calculation(param: BrdfParam,
-                     arr_in, arr_sza, arr_saa, arr_vza, arr_vaa, arr_mask):
+                     arr_in, arr_sza, arr_saa, arr_vza, arr_vaa, arr_mask,
+                     nodata=const.Int16_NoData):
     return _core_calculation_numba(arr_in, arr_sza, arr_saa, arr_vza, arr_vaa, arr_mask,
-                                   param.f_iso, param.f_vol, param.f_geo)
+                                   param.f_iso, param.f_vol, param.f_geo, nodata)
 
 
 def do(infile, band, sza_file, saa_file, vza_file, vaa_file, outfile, with_overwrite=False):
@@ -99,7 +111,7 @@ def do(infile, band, sza_file, saa_file, vza_file, vaa_file, outfile, with_overw
     logger.debug("do brdf correction for infile: %s" % infile)
 
     arr_in_int = gdal_func.readFile2Arr1d(infile)
-    arr_mask = np.ma.masked_not_equal(arr_in_int, nodata).mask  # no data mask
+    arr_mask = (arr_in_int != nodata).astype(np.uint8)  # 1 = valid, 0 = nodata
 
     arr_in = arr_in_int / SR_SCALE
     arr_sza = gdal_func.readFile2Arr1d(sza_file) / ANGLE_SCALE
@@ -108,7 +120,7 @@ def do(infile, band, sza_file, saa_file, vza_file, vaa_file, outfile, with_overw
     arr_vaa = gdal_func.readFile2Arr1d(vaa_file) / ANGLE_SCALE
 
     brdf_param = c_factor.BRDF_PARAMS[band]
-    arr_nbar = core_calculation(brdf_param, arr_in, arr_sza, arr_saa, arr_vza, arr_vaa, arr_mask)
+    arr_nbar = core_calculation(brdf_param, arr_in, arr_sza, arr_saa, arr_vza, arr_vaa, arr_mask, nodata=nodata)
 
     # lat, lon = gdal_func.get_center_latlon(infile)
     # arr_nbar = core_calculation_fixed_lat(brdf_param, arr_in, arr_sza, arr_saa, arr_vza, arr_vaa, arr_mask, lat)

@@ -137,14 +137,20 @@ def build_model_param_from_args(args):
     n_estimators = args.n_estimators
     n_jobs = args.n_jobs
 
-    if max_depth == "None":
+    if max_depth == "None" or max_depth is None:
         max_depth = None
     else:
         max_depth = int(max_depth)
 
-    if max_features == "None":
+    if max_features == "None" or max_features is None:
         max_features = None
-    if max_features not in ["sqrt", "log2", "1.0"]:
+    elif max_features in ["sqrt", "log2"]:
+        pass
+    elif isinstance(max_features, str) and "." in max_features:
+        max_features = float(max_features)
+    elif isinstance(max_features, float):
+        pass
+    else:
         max_features = int(max_features)
 
     model_param = RFModelParam(max_depth, max_features, min_samples_leaf, min_samples_split, n_estimators, n_jobs)

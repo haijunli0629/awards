@@ -49,14 +49,14 @@ def do(rf_img_space: RfMetMultiDirImgSpace, in_model, out_tif, conf,
        batch_size_in_height=None, batch_size_in_width=None, with_prob=False, prob_out_tif=None,
        with_prob_se=False, prob_se_out_tif=None, with_overwrite=False, tgt_class_code=1, n_jobs=-1):
     if not with_overwrite:
-        if with_prob or with_prob_se:
-            if file_util.exists(prob_out_tif) and file_util.exists(prob_se_out_tif) and file_util.exists(out_tif):
-                logger.warning("outfile (%s) exists, skip." % out_tif)
-                return
-        else:
-            if file_util.exists(out_tif):
-                logger.warning("outfile (%s) exists, skip." % out_tif)
-                return
+        all_exist = file_util.exists(out_tif)
+        if with_prob:
+            all_exist = all_exist and (prob_out_tif is not None and file_util.exists(prob_out_tif))
+        if with_prob_se:
+            all_exist = all_exist and (prob_se_out_tif is not None and file_util.exists(prob_se_out_tif))
+        if all_exist:
+            logger.warning("outfile (%s) exists, skip." % out_tif)
+            return
 
     # load pre-trained model file
     model = joblib.load(in_model)
@@ -114,26 +114,31 @@ def do(rf_img_space: RfMetMultiDirImgSpace, in_model, out_tif, conf,
 def pred_with_chunk(df_input: pd.DataFrame, feat_cols,
                     model: RandomForestClassifier,
                     is_chunk_mode=IS_CHUNK_MODE, memory_limit_mb=MEMORY_LIMIT_MB,
-                    with_prob=False, with_prob_se=False, tgt_class_code=1, nodata_list=[],
+                    with_prob=False, with_prob_se=False, tgt_class_code=1, nodata_list=None,
                     fill_nan_value=const.Int16_NoData):
+    if memory_limit_mb is None:
+        memory_limit_mb = MEMORY_LIMIT_MB
+    if nodata_list is None:
+        nodata_list = []
     logger.info("_pred_with_chunk, is_chunk_mode: %s, memory_limit_mb: %s" % (is_chunk_mode, memory_limit_mb))
     ini_rows = len(df_input)
 
     df_input_ini = rf_util.validate_df_fillnan_with_nodata(df_input, feat_cols, nodata_list=nodata_list,
                                                            fill_nan_value=fill_nan_value)
 
-    feat_cols = df_input_ini.columns.values
-    arr_input_idx = df_input.index
-    # x_input = df_input[feat_cols]
+    feat_cols = list(feat_cols)
+    arr_input_idx = df_input_ini.index
     x_input = df_input_ini[feat_cols]
-    y_pred = y_prob = y_prob_se = []
+    y_pred = None
+    y_prob = None
+    y_prob_se = None
     if not is_chunk_mode:
-        if with_prob:
+        if with_prob or with_prob_se:
             y_prob, y_prob_se = custom_rf.pred_prob_with_se(model, x_input, with_se=with_prob_se,
                                                             tgt_class_code=tgt_class_code)
             y_pred = (np.array(y_prob) >= PROB_THRESHOLD).astype(np.uint8)
         else:
-            y_pred = model.predict(x_input)
+            y_pred = model.predict(x_input).astype(np.uint8)
     else:
         # else process in chunks for single batch, Assumes double precision float
         row_bytes = sys.getsizeof(x_input.iloc[0])
@@ -142,15 +147,17 @@ def pred_with_chunk(df_input: pd.DataFrame, feat_cols,
         if chunk_rows == 0:
             min_limit = row_bytes
             raise ValueError(f"memory_limit_mb ({memory_limit_mb}) provided is too small. For these dimensions, memory_limit must "
-                             + "be greater than or equal to row_bytes ({min_limit})")
+                             + f"be greater than or equal to row_bytes ({min_limit})")
 
         chunk_edges = np.arange(0, x_input.shape[0] + chunk_rows, chunk_rows)
         inds = range(x_input.shape[0])
         chunks = [
-            inds[chunk_edges[i]: chunk_edges[i + 1]] for i in range(len(chunk_edges) - 1)
+            inds[chunk_edges[i]: chunk_edges[i + 1]]
+            for i in range(len(chunk_edges) - 1)
+            if len(inds[chunk_edges[i]: chunk_edges[i + 1]]) > 0
         ]
         n_chunks = len(chunks)
-        logger.debug("aggregate_with_chunk, row_bytes: %s, n_chunks: %s, chunk_rows: %s" % (row_bytes, n_chunks, chunk_rows))
+        logger.debug("pred_with_chunk, row_bytes: %s, n_chunks: %s, chunk_rows: %s" % (row_bytes, n_chunks, chunk_rows))
 
         res_pred = []
         res_prob = []
@@ -160,7 +167,7 @@ def pred_with_chunk(df_input: pd.DataFrame, feat_cols,
             i += 1
             logger.debug("_pred_with_chunk, %s/%s predicting..." % (i, n_chunks))
             cur_x_input = x_input.to_numpy()[chunk]
-            if with_prob:
+            if with_prob or with_prob_se:
                 tmp_prob, tmp_prob_se = custom_rf.pred_prob_with_se(model, cur_x_input, with_se=with_prob_se,
                                                                     tgt_class_code=tgt_class_code)
                 res_prob.append(tmp_prob)
@@ -170,12 +177,13 @@ def pred_with_chunk(df_input: pd.DataFrame, feat_cols,
                 tmp_pred = (np.array(tmp_prob) >= PROB_THRESHOLD).astype(np.uint8)
                 res_pred.append(tmp_pred)
             else:
-                tmp_pred = model.predict(cur_x_input)
+                tmp_pred = model.predict(cur_x_input).astype(np.uint8)
                 res_pred.append(tmp_pred)
 
         y_pred = np.concatenate(res_pred, axis=0)  # byte
-        if with_prob:
+        if with_prob or with_prob_se:
             y_prob = np.concatenate(res_prob, axis=0)
+        if with_prob_se:
             y_prob_se = np.concatenate(res_prob_se, axis=0)
 
     logger.info("_pred_with_chunk done, is_chunk_mode: %s" % is_chunk_mode)
@@ -187,38 +195,24 @@ def pred_with_chunk(df_input: pd.DataFrame, feat_cols,
         # scale to 0-100, as byte
         y_prob = (y_prob * scale).round(0).astype(np.uint8)
         y_prob = rf_util.restore_pred(ini_rows, y_prob, arr_input_idx, nodata=const.UInt8_NoData, dtype=np.uint8)
+    else:
+        y_prob = None
     if with_prob_se:
         y_prob_se = (y_prob_se * scale).round(0).astype(np.uint8)
         y_prob_se = rf_util.restore_pred(ini_rows, y_prob_se, arr_input_idx, nodata=const.UInt8_NoData, dtype=np.uint8)
+    else:
+        y_prob_se = None
 
-    # do not scale, use float
-    # if with_prob:
-    #     # scale to 0-100, as byte
-    #     y_prob = rf_util.restore_pred(ini_rows, y_prob, arr_input_idx, nodata=const.Float32_NoData, dtype=np.float32)
-    # if with_prob_se:
-    #     y_prob_se = rf_util.restore_pred(ini_rows, y_prob_se, arr_input_idx, nodata=const.Float32_NoData, dtype=np.float32)
-# 
-    # when all the input features are NaN (NoData), we need to assign the prediction as 0, prob/prob.se as 0
-    cols = x_input.columns
-    for col in ["dem10", "aspect10", "slope10"]:
-        if col in cols:
-            # remove DEM columns; some boundary tiles may have NoData S2 but valid DEM due to incomplete coverage of S2
-            # when selecting the study area
-            x_input = x_input.drop([col], axis=1)
-
-    tmp_df = x_input.replace(const.Int16_NoData, np.nan)
-    nan_idx = tmp_df[tmp_df.isna().all(axis=1)].index
-    tmp_df = tmp_df.copy()  # Before adding new columns, defragment the DataFrame once
-    tmp_df['y_pred'] = y_pred
-    tmp_df['y_prob'] = y_prob
-    tmp_df['y_prob_se'] = y_prob_se
-    tmp_df.loc[nan_idx, 'y_pred'] = 0
-    tmp_df.loc[nan_idx, 'y_prob'] = 0
-    tmp_df.loc[nan_idx, 'y_prob_se'] = 0
-    # the updated pred/prob/prob.se contain all pixels including pixels where all input features are no data
-    y_pred = tmp_df['y_pred'].values
-    y_prob = tmp_df['y_prob'].values
-    y_prob_se = tmp_df['y_prob_se'].values
+    # when all non-DEM input features are NoData, preserve UInt8_NoData (255) on pred/prob/prob_se
+    check_cols = [c for c in x_input.columns if c not in ("dem10", "aspect10", "slope10")]
+    if len(check_cols) > 0:
+        all_nodata_mask = (x_input[check_cols].to_numpy() == const.Int16_NoData).all(axis=1)
+        nan_pos = arr_input_idx[all_nodata_mask]
+        y_pred[nan_pos] = const.UInt8_NoData
+        if y_prob is not None:
+            y_prob[nan_pos] = const.UInt8_NoData
+        if y_prob_se is not None:
+            y_prob_se[nan_pos] = const.UInt8_NoData
 
     return y_pred, y_prob, y_prob_se
 

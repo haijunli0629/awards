@@ -95,13 +95,14 @@ def list_files(root, suffix, recursive=False):
     if not exists(root):
         return filelist
     for path, dirs, files in os.walk(str(root)):
-        for file in files:
+        dirs.sort()
+        for file in sorted(files):
             if str(file).endswith(suffix):
                 filelist.append(os.path.join(path, file))
         if not recursive:
             break  # prevent descending into subfolders
 
-    return filelist
+    return sorted(filelist)
 
 
 def select_files(files, suffix):
@@ -174,7 +175,8 @@ def list_files_indir(root):
 def list_dirs(root, suffix="", recursive=False):
     dir_list = []
     for path, dirs, files in os.walk(str(root)):
-        for dirname in dirs:
+        dirs.sort()
+        for dirname in sorted(dirs):
             if dirname.endswith(suffix):
                 a_dir = os.path.join(path, dirname)
                 dir_list.append(a_dir)

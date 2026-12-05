@@ -100,7 +100,7 @@ def replace_nodata_with_val(df: pd.DataFrame, nodata_list, new_val=np.nan):
     return df
 
 
-def validate_df_fillnan_with_nodata(df: pd.DataFrame, feat_cols, fill_nan_value=Zero, 
+def validate_df_fillnan_with_nodata(df: pd.DataFrame, feat_cols, fill_nan_value=Zero,
                                     tgt_col=COL_TGT,
                                     candi_col=COL_CAND, nodata_list=None):
     if nodata_list is None:
@@ -109,15 +109,11 @@ def validate_df_fillnan_with_nodata(df: pd.DataFrame, feat_cols, fill_nan_value=
     cnt = len(df)
 
     logger.debug("validate_df_fillnan_with_nodata, fill NaN with nodata (%s)..." % fill_nan_value)
-    df_features = df[feat_cols]
+    df_features = df[feat_cols].copy()
 
-    # replace nodata with Nan
-    # df_features = replace_nodata_with_val(df_features, nodata_list)
-    # # replace nan with nan-fill-val
-    # df_features = df_features.fillna(fill_nan_value)  # fill NaN with nodata value
-
-    # 2026/02/02, replace no-data as zero
-    df_features = replace_nodata_with_val(df_features, nodata_list, new_val=fill_nan_value)
+    if len(nodata_list) > 0:
+        df_features = replace_nodata_with_val(df_features, nodata_list, new_val=fill_nan_value)
+    df_features = df_features.fillna(fill_nan_value)
 
     df_out = df_features
     # reconstruct df with filled features
@@ -128,16 +124,13 @@ def validate_df_fillnan_with_nodata(df: pd.DataFrame, feat_cols, fill_nan_value=
         df_candi = df[candi_col]
         df_out = pd.concat([df_candi, df_out], axis=1)
 
-    cnt_nodata = cnt - len(df)
-
-    # mask out rows containing NODATA
+    # mask out rows where target or any remaining column contains NaN
     logger.debug("validate_df_fillnan_with_nodata, mask out rows containing NaN...")
-    # mask out rows where the target containing NaN, the NaN in features have been filled with NoData value
-    df = df.dropna(how='any')
-    cnt_reserved = len(df)
-    cnt_nan = cnt - cnt_nodata - cnt_reserved
-    logger.debug("validate_df_fillnan_with_nodata, cnt: %s, cnt_nodata: %s, cnt_nan: %s, cnt_reserved: %s" %
-                 (cnt, cnt_nodata, cnt_nan, cnt_reserved))
+    df_out = df_out.dropna(how='any')
+    cnt_reserved = len(df_out)
+    cnt_nan = cnt - cnt_reserved
+    logger.debug("validate_df_fillnan_with_nodata, cnt: %s, cnt_nan: %s, cnt_reserved: %s" %
+                 (cnt, cnt_nan, cnt_reserved))
     return df_out
 
 
@@ -171,7 +164,7 @@ def restore_pred(ini_rows, y_pred, y_pred_ini_idx, nodata=Zero, dtype=np.int64):
     if nodata is None:
         restored_pred = np.full((ini_rows,), Zero, dtype=dtype)
     else:
-        y_pred[np.isnan(y_pred)] = nodata
+        y_pred = np.where(np.isnan(y_pred), nodata, y_pred)
         restored_pred = np.full((ini_rows,), nodata, dtype=dtype)
 
     import warnings

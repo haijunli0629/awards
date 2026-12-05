@@ -52,6 +52,9 @@ def do(in_csv, model_name, outdir, conf, random_state, model_param: RFModelParam
     df = df.reset_index(drop=True)
 
     df = rf_util.validate_df_fillnan_with_nodata(df, feat_cols, fill_nan_value=Int16_NoData)
+    # exclude all-NoData rows from training
+    valid_feat_mask = ~(df[feat_cols] == Int16_NoData).all(axis=1)
+    df = df[valid_feat_mask].reset_index(drop=True)
     df_feat = df[feat_cols]
     df_tgt = df[COL_TGT]
 

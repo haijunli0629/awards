@@ -5,6 +5,8 @@ cur_dir="$( cd -- "$(dirname "$0")" >/dev/null 2>&1 ; pwd -P )"
 
 # configuration
 
+tile="N40W100"
+
 data_dir="${cur_dir}/../../data"
 
 pos_pct=0.0008

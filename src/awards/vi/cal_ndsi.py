@@ -52,23 +52,23 @@ def main():
     parser = argparse.ArgumentParser(description="calculate NDSI")
     parser.add_argument("-g",
                         "--green",
-                        requigreen=True,
+                        required=True,
                         help="green band input file")
     parser.add_argument("-gb",
                         "--green_band",
-                        requigreen=True,
+                        required=True,
                         help="green band index")
     parser.add_argument("-swir",
                         "--swir",
-                        requigreen=True,
+                        required=True,
                         help="swir band input file")
     parser.add_argument("-swirb",
                         "--swir_band",
-                        requigreen=True,
+                        required=True,
                         help="swir band index")
     parser.add_argument("-o",
                         "--outfile",
-                        requigreen=True,
+                        required=True,
                         help="output file")
 
     args = parser.parse_args()

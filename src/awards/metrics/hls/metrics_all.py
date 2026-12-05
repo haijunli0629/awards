@@ -70,7 +70,7 @@ def get_vi_info_dict(vi_img_space: ImgSpace,
         arr_input_idx = df_vi.index  # initial index
 
         arr_sorted_vi_idx, df_all_idx, df_vi_stat = \
-            metrics.get_band_vi_rank_idx(df_vi, invalid_data, batch_size_in_height, batch_size_in_width)
+            metrics.get_band_vi_rank_idx(df_vi, invalid_data, ysize, xsize)
         dict_idx_vi_tup[idx.idx] = (df_vi, arr_sorted_vi_idx, df_all_idx, df_vi_stat)
 
         # bands corresponding to ranked VI
@@ -131,7 +131,7 @@ def metrics_in_batch(img_space: ImgSpace, dict_vi_info: dict, batch_idx_in_rank,
                              f"after _mpi_band.validate_df_input")
 
         tmp_df_stat_band, tmp_df_stat_vi_rank = metrics.calc_all(
-            df_band, nodata, batch_size_in_height, batch_size_in_width, arr_sorted_vi_idx, df_all_idx, vi)
+            df_band, nodata, ysize, xsize, arr_sorted_vi_idx, df_all_idx, vi)
 
         # TMP CODE
         # outdir = r"Z:\data\HLS.out\test.stat.C30.med.deg.fill.met.tmp.N40W100.nodata.fix.batch\2021.01-2021.52\N40W100\CF_1_Week"
@@ -176,7 +176,7 @@ def metrics_in_batch(img_space: ImgSpace, dict_vi_info: dict, batch_idx_in_rank,
 
 def _core_do(img_space: ImgSpace, dict_vi_info: dict, outdir, out_basename=None,
              batch_size_in_height=None, batch_size_in_width=None,
-             with_overwrite=False, vi="NDVI", with_vi_rank=True):
+             with_overwrite=False, vi="NDVI", with_vi_rank=True, invalid_data=None):
     # ==================== read basic info, prepare for mpi running
     info = img_space.info
     if batch_size_in_height is None:
@@ -196,7 +196,8 @@ def _core_do(img_space: ImgSpace, dict_vi_info: dict, outdir, out_basename=None,
     # ============== prediction with standard error, mpi running ==========
     dict_val_tup_list_band, dict_val_tup_list_vi_rank = \
         metrics.calc_metrics_all_in_batch(img_space, dict_vi_info, batch_idx_in_rank, batch_size_in_height,
-                                          batch_size_in_width, vi=vi, with_vi_rank=with_vi_rank)
+                                          batch_size_in_width, vi=vi, with_vi_rank=with_vi_rank,
+                                          invalid_data=invalid_data)
 
     logger.info("write stats images for band...")
     for key, val in dict_val_tup_list_band.items():
@@ -264,7 +265,7 @@ def process_vi(sat: Satellite, indir, deg_tile, vi_band, composite: Composite, o
     all_bandfiles_vi = list(itertools.chain.from_iterable(bandfiles_vi))
     vi_img_space = ImgSpace(sat, all_bandfiles_vi)
 
-    invalid_data = [vi_img_space.info.nodata]  # get a list of integer NoData
+    invalid_data = list(composite.invalid_data) if composite.invalid_data else [int(vi_img_space.info.nodata)]
     dict_vi_info, dict_val_tup_list_vi_stat = get_vi_info_dict(vi_img_space, batch_size_in_height, batch_size_in_width,
                                                                invalid_data=invalid_data)
     info = vi_img_space.info
@@ -314,22 +315,28 @@ def process_single_band(sat: Satellite, indir, deg_tile, band_name, vi_band, com
     all_bandfiles = list(itertools.chain.from_iterable(bandfiles))
     img_space = ImgSpace(sat, all_bandfiles)
     tile_outdir = f"{outdir}/{start_comp_intv.to_string()}-{end_comp_intv.to_string()}/{deg_tile}/{comp_freq.name}"
-    if band_name != const.VI_NDVI:
+    if band_name != vi_band:
         with_vi_rank = True
     else:
         with_vi_rank = False
+    invalid_data = list(composite.invalid_data) if composite.invalid_data else [int(img_space.info.nodata)]
     _core_do(img_space, dict_vi_info, tile_outdir, basename, batch_size_in_height, batch_size_in_width,
-             with_overwrite, vi_band, with_vi_rank)
+             with_overwrite, vi_band, with_vi_rank, invalid_data=invalid_data)
 
 
 def do(indir, deg_tile, band_list, vi_band, nodata, frequency, outdir, start_year_nth, end_year_nth,
        batch_size_in_height, batch_size_in_width, with_overwrite=False):
-    comp_freq = FREQUENCY_DICT[frequency]
+    comp_freq = FREQUENCY_DICT.get(frequency)
     if comp_freq is None:
-        raise ValueError("unsupported frequency: %s \n %s" % frequency, const.COMPOSITE_FREQUENCY_USAGE)
+        raise ValueError("unsupported frequency: %s \n %s" % (frequency, const.COMPOSITE_FREQUENCY_USAGE))
 
-    # TODO: maybe remove const.Zero as nodata??
-    composite = Composite(comp_freq, invalid_data=[nodata])
+    if isinstance(nodata, (list, tuple)):
+        invalid_data = [int(v) for v in nodata]
+    elif nodata is not None:
+        invalid_data = [int(nodata)]
+    else:
+        invalid_data = [const.HLS_NO_DATA]
+    composite = Composite(comp_freq, invalid_data=invalid_data)
 
     start_year = int(start_year_nth.split(".")[0])
     start_nth = int(start_year_nth.split(".")[1])

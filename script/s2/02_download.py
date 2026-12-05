@@ -32,6 +32,7 @@ def main():
     parser.add_argument("-l",
                         "--level",
                         required=False,
+                        default=1,
                         type=int,
                         help="product level, 1 - L1C (default), 2 - L2A")
     parser.add_argument("-cloud",

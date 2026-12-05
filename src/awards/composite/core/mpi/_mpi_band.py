@@ -147,7 +147,7 @@ def _core_do(img_space: ImgSpace,
     val_tup_list, idx_tup_list = _composite_in_batch(img_space, batch_idx_in_rank,
                                                      batch_size_in_height, batch_size_in_width,
                                                      n_batch, n_batch_height, n_batch_width, rank_size,
-                                                     composite, with_meta)
+                                                     composite, with_meta, out_nodata=out_nodata)
 
     if gdal_dtype is None:
         gdal_dtype = info.gdal_dtype
@@ -182,7 +182,8 @@ def validate_df_input(df_input, invalid_data: List = None):
 def _composite_in_batch(img_space, batch_idx_in_rank, batch_size_in_height, batch_size_in_width,
                         n_batch, n_batch_height, n_batch_width, rank_cnt,
                         composite: Composite,
-                        with_meta=True):
+                        with_meta=True,
+                        out_nodata=const.Zero):
     info = img_space.info
     width = info.width
     height = info.height
@@ -212,17 +213,17 @@ def _composite_in_batch(img_space, batch_idx_in_rank, batch_size_in_height, batc
         # df_input = img_space.read_as_df(xoff=xoff, yoff=yoff, xsize=xsize, ysize=ysize)
         df_input = df_dict[idx.idx]  # get the df for current batch idx
         ini_rows = len(df_input)
-        df_input = validate_df_input(df_input)  # remove rows with all Nan
+        df_input = validate_df_input(df_input, composite.invalid_data)  # remove rows with all Nan
         arr_input_idx = df_input.index  # input idx for prediction
         # do composite
         tmp_val, tmp_idx = composite.do_composite(df_input, dtype)
         # restore band
-        restored_val = rf_util.restore_pred(ini_rows, tmp_val, arr_input_idx, nodata=const.Zero, dtype=dtype)
+        restored_val = rf_util.restore_pred(ini_rows, tmp_val, arr_input_idx, nodata=out_nodata, dtype=dtype)
         tmp_val_2d = np.reshape(restored_val, (ysize, xsize))
         res_val_tup_list.append((idx.idx, xoff, yoff, tmp_val_2d))
         # restore idx
         if with_meta:
-            restored_idx = rf_util.restore_pred(ini_rows, tmp_val, arr_input_idx, nodata=const.Zero, dtype=np.int16)
+            restored_idx = rf_util.restore_pred(ini_rows, tmp_idx, arr_input_idx, nodata=const.Int16_NoData, dtype=np.int16)
             tmp_idx_2d = np.reshape(restored_idx, (ysize, xsize))
             res_idx_tup_list.append((idx.idx, xoff, yoff, tmp_idx_2d))
 

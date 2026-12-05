@@ -44,4 +44,12 @@ NP=4
 mpirun -np $NP python ${script_dir}/04_mpi_aggregate.py \
   -c $conf \
   -s $batch_size_in_height \
-  -sw $batch_size_in_width 
+  -sw $batch_size_in_width
+
+# Step 4.2: threshold aggregated probabilities into final crop classification map
+python -m awards.ml.rf.prob_to_class_with_mask \
+  -i "${outdir}/${tile}.agg.prob.tif" \
+  -m "${outdir}/${tile}.agg.mask.tif" \
+  -class_ids 1 2 \
+  -prob_thresholds 50 50 \
+  -o "${outdir}/${tile}.agg.pred.tif"

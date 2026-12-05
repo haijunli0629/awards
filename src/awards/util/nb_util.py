@@ -121,8 +121,11 @@ def retrieve_val_by_col_idx(a_band, a_idx):
     out = np.empty((n_row,))
     for i in range(n_row):
         idx = a_idx[i]
-        row = a_band[i]
-        out[i] = row[idx]
+        if idx < 0 or idx >= n_col:
+            out[i] = np.nan
+        else:
+            row = a_band[i]
+            out[i] = row[idx]
     return out
 
 
@@ -216,7 +219,7 @@ def mask_by_qa(arr, arr_qa, qa_clear=const.QA_CLEAR, qa_ha=const.QA_HA):
     @return:
     """
     (n_row, n_col) = arr.shape
-    out_arr = arr
+    out_arr = arr.astype(np.float64)
     for i in range(0, n_row):
         row_qa = arr_qa[i]
         if _is_mixed_qa(row_qa, qa_clear, qa_ha):

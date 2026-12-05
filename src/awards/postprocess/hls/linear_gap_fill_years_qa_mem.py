@@ -50,9 +50,8 @@ def process_single_band(sat: Satellite, indir, deg_tile, band_name, composite: C
     comp_intervals = comp_util.get_comp_intervals(start_comp_intv, end_comp_intv)
     _, cand_prev, _ = comp_util.get_candi_comp_intv_for_gap_fill(start_comp_intv)
     _, _, cand_nxt = comp_util.get_candi_comp_intv_for_gap_fill(end_comp_intv)
-    # the full range of intvs including pre/nxt for boundary intv
-    # all_comp_intervals = cand_prev + comp_intervals + cand_nxt
-    all_comp_intervals = comp_intervals
+    # the full range of intvs including pre/nxt for boundary intv (missing boundary files are skipped gracefully)
+    all_comp_intervals = cand_prev + comp_intervals + cand_nxt
 
     # ------------------------------- within a single year/across multiple years -----------------------------------
     basename = f"{sat.name}.{const.HLS_C30}.{deg_tile}"
@@ -86,11 +85,17 @@ def process_single_band(sat: Satellite, indir, deg_tile, band_name, composite: C
 
 def do(indir, deg_tile, band_list, nodata, frequency, outdir, start_year_nth, end_year_nth,
        batch_size_in_height, batch_size_in_width, with_overwrite=False, with_individual_meta=False):
-    comp_freq = FREQUENCY_DICT[frequency]
+    comp_freq = FREQUENCY_DICT.get(frequency)
     if comp_freq is None:
-        raise ValueError("unsupported frequency: %s \n %s" % frequency, const.COMPOSITE_FREQUENCY_USAGE)
+        raise ValueError("unsupported frequency: %s \n %s" % (frequency, const.COMPOSITE_FREQUENCY_USAGE))
 
-    composite = Composite(comp_freq, invalid_data=[nodata])
+    if isinstance(nodata, (list, tuple)):
+        invalid_data = [int(v) for v in nodata]
+    elif nodata is not None:
+        invalid_data = [int(nodata)]
+    else:
+        invalid_data = [const.HLS_NO_DATA]
+    composite = Composite(comp_freq, invalid_data=invalid_data)
 
     start_year = int(start_year_nth.split(".")[0])
     start_nth = int(start_year_nth.split(".")[1])

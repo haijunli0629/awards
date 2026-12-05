@@ -52,8 +52,8 @@ def do(safe_dir, with_thumb=False, with_overwrite=False, with_cld_mask=False, wi
                 f"with-harmonized: {with_harmonized}")
 
     if with_thumb:
-        logger.debug("r10m, generate RGB thumbnail...")
-        gen_rgb_thumbnail.do(r20m_indir, R20M, red="B08", green="B04", blue="B03")
+        logger.debug("r20m, generate RGB thumbnail...")
+        gen_rgb_thumbnail.do(r20m_indir, R20M, red="B8A", green="B04", blue="B03")
 
     for band in const.S2_SR_LIST_20m:
         logger.debug("r20m, %s..." % band)

@@ -32,10 +32,10 @@ logger = logging.getLogger(__name__)
 
 # --------------------------------------------- S2 -----------------------------------
 # S2B_MSIL2A_20220321T163859_N0400_R126_T16TDM_20220321T211528.SAFE
-S2_SAFE_REGEX = r"(?P<mission>S2[A|B|C])_MSI(?P<level>.*)_(?P<year>\d{4})(?P<month>\d{2})(?P<day>\d{2})T\d{6}_" \
+S2_SAFE_REGEX = r"(?P<mission>S2[A|B|C])_MSI(?P<level>.*)_(?P<year>\d{4})(?P<month>\d{2})(?P<day>\d{2})T(?P<time>\d{6})_" \
              r"(?P<baseline>N\d{4})_(?P<orbit>R\d{3})_T(?P<tile>[\d|\w]{5})_.*.SAFE"
 
-S2_IMG_REGEX = r"T(?P<tile>[\d|\w]{5})_(?P<year>\d{4})(?P<month>\d{2})(?P<day>\d{2})T\d{6}_(?P<band>[\w|\d]*)_" \
+S2_IMG_REGEX = r"T(?P<tile>[\d|\w]{5})_(?P<year>\d{4})(?P<month>\d{2})(?P<day>\d{2})T(?P<time>\d{6})_(?P<band>[\w|\d]*)_" \
             r"(?P<resolution>\d{2}m).*"
 
 S2_COMP_IMG_REGEX = r"(?P<tile>[\d|\w]{5}).(?P<frequency>CF_.*).(?P<resolution>\d{2}m).(?P<year>\d{4})." \
@@ -58,10 +58,10 @@ S2_SIMPLE_BAND_NAME_REGEX = r"(?P<band>(NBAR_)?B[\d\w]{2}).*"
 
 #------------------------------------------------ hls V2.0 -------------------
 # HLS.L30.T21KWP.2021004T134141.v2.0
-HLS_DIR_REGEX = r"HLS.(?P<sensor>[A-Z]\d{2}).T(?P<tile>\d{2}[A-Z]{3}).(?P<year>\d{4})(?P<doy>\d{3})T\d{6}.v2.0"
+HLS_DIR_REGEX = r"HLS.(?P<sensor>[A-Z]\d{2}).T(?P<tile>\d{2}[A-Z]{3}).(?P<year>\d{4})(?P<doy>\d{3})T(?P<time>\d{6}).v2.0"
 
 # HLS.L30.T21KWP.2021004T134141.v2.0.B01.tif
-HLS_IMG_REGEX = r"HLS.(?P<sensor>[A-Z]\d{2}).T(?P<tile>\d{2}[A-Z]{3}).(?P<year>\d{4})(?P<doy>\d{3})T\d{6}.v2.0." \
+HLS_IMG_REGEX = r"HLS.(?P<sensor>[A-Z]\d{2}).T(?P<tile>\d{2}[A-Z]{3}).(?P<year>\d{4})(?P<doy>\d{3})T(?P<time>\d{6}).v2.0." \
                 r"(?P<band>[a-zA-Z0-9]+).tif"
 HLS_COMP_IMG_REGEX = r"HLS.(?P<sensor>[A-Z]\d{2}).T(?P<tile>\d{2}[A-Z]{3}).(?P<frequency>CF_.*).(?P<year>\d{4})." \
                       r"(?P<nth>\d{2}).(?P<band>[\w|\d]*).tif"
@@ -170,16 +170,30 @@ class S2SafeDirUtil:
         return res
 
     @staticmethod
+    def _sort_key(filepath):
+        m = re.search(S2_SAFE_REGEX, filepath)
+        if m:
+            return (int(m.group('year')), int(m.group('month')), int(m.group('day')), m.group('time'), os.path.basename(filepath))
+        return (0, 0, 0, "", os.path.basename(filepath))
+
+    @staticmethod
     def list_by_comp_freq(infiles: List, freq: CompositeFrequency, year: int, nth: int):
         comp_rule = CompositeRule.get_rule(freq)
         if freq == CompositeFrequency.CF_1_Year:
-            return S2SafeDirUtil.list_by_year(infiles, year)
+            res = S2SafeDirUtil.list_by_year(infiles, year)
         elif freq == CompositeFrequency.CF_1_Month:
-            return S2SafeDirUtil.list_by_month(infiles, year, nth)
-        elif freq == CompositeFrequency.CF_2_Week or \
-                freq == CompositeFrequency.CF_15_Day or \
-                freq == CompositeFrequency.CF_10_Day:
-            return S2SafeDirUtil.list_by_comp_rule(infiles, comp_rule, nth)
+            res = S2SafeDirUtil.list_by_month(infiles, year, nth)
+        elif freq in (CompositeFrequency.CF_3_Month,
+                      CompositeFrequency.CF_2_Week,
+                      CompositeFrequency.CF_15_Day,
+                      CompositeFrequency.CF_10_Day,
+                      CompositeFrequency.CF_1_Week,
+                      CompositeFrequency.CF_1_Day):
+            year_files = S2SafeDirUtil.list_by_year(infiles, year)
+            res = S2SafeDirUtil.list_by_comp_rule(year_files, comp_rule, nth)
+        else:
+            raise ValueError(f"unsupported composite frequency: {freq}")
+        return sorted(res, key=S2SafeDirUtil._sort_key)
 
 
 class S2DegCompImgUtil:
@@ -394,16 +408,30 @@ class S2ImgUtil:
         return res
 
     @staticmethod
+    def _sort_key(filepath):
+        m = re.search(S2_IMG_REGEX, filepath)
+        if m:
+            return (int(m.group('year')), int(m.group('month')), int(m.group('day')), m.group('time'), os.path.basename(filepath))
+        return (0, 0, 0, "", os.path.basename(filepath))
+
+    @staticmethod
     def list_by_comp_freq(infiles: List, freq: CompositeFrequency, year: int, nth: int):
         comp_rule = CompositeRule.get_rule(freq)
         if freq == CompositeFrequency.CF_1_Year:
-            return S2ImgUtil.list_by_year(infiles, year)
+            res = S2ImgUtil.list_by_year(infiles, year)
         elif freq == CompositeFrequency.CF_1_Month:
-            return S2ImgUtil.list_by_month(infiles, year, nth)
-        elif freq == CompositeFrequency.CF_2_Week or \
-                freq == CompositeFrequency.CF_15_Day or \
-                freq == CompositeFrequency.CF_10_Day:
-            return S2ImgUtil.list_by_comp_rule(infiles, comp_rule, nth)
+            res = S2ImgUtil.list_by_month(infiles, year, nth)
+        elif freq in (CompositeFrequency.CF_3_Month,
+                      CompositeFrequency.CF_2_Week,
+                      CompositeFrequency.CF_15_Day,
+                      CompositeFrequency.CF_10_Day,
+                      CompositeFrequency.CF_1_Week,
+                      CompositeFrequency.CF_1_Day):
+            year_files = S2ImgUtil.list_by_year(infiles, year)
+            res = S2ImgUtil.list_by_comp_rule(year_files, comp_rule, nth)
+        else:
+            raise ValueError(f"unsupported composite frequency: {freq}")
+        return sorted(res, key=S2ImgUtil._sort_key)
 
 
 class S2MetaUtil:
@@ -687,17 +715,30 @@ class HlsDirUtil:
         return res
 
     @staticmethod
+    def _sort_key(filepath):
+        m = re.search(HLS_DIR_REGEX, filepath)
+        if m:
+            return (int(m.group('year')), int(m.group('doy')), m.group('time'), m.group('sensor'), m.group('tile'))
+        return (0, 0, "", "", os.path.basename(filepath))
+
+    @staticmethod
     def list_by_comp_freq(infiles: List, freq: CompositeFrequency, year: int, nth: int):
         comp_rule = CompositeRule.get_rule(freq)
         if freq == CompositeFrequency.CF_1_Year:
-            return HlsDirUtil.list_by_year(infiles, year)
+            res = HlsDirUtil.list_by_year(infiles, year)
         elif freq == CompositeFrequency.CF_1_Month:
-            return HlsDirUtil.list_by_month(infiles, year, nth)
-        elif freq == CompositeFrequency.CF_2_Week or \
-                freq == CompositeFrequency.CF_15_Day or \
-                freq == CompositeFrequency.CF_10_Day or \
-                freq == CompositeFrequency.CF_1_Week:
-            return HlsDirUtil.list_by_comp_rule(infiles, comp_rule, nth)
+            res = HlsDirUtil.list_by_month(infiles, year, nth)
+        elif freq in (CompositeFrequency.CF_3_Month,
+                      CompositeFrequency.CF_2_Week,
+                      CompositeFrequency.CF_15_Day,
+                      CompositeFrequency.CF_10_Day,
+                      CompositeFrequency.CF_1_Week,
+                      CompositeFrequency.CF_1_Day):
+            year_files = HlsDirUtil.list_by_year(infiles, year)
+            res = HlsDirUtil.list_by_comp_rule(year_files, comp_rule, nth)
+        else:
+            raise ValueError(f"unsupported composite frequency: {freq}")
+        return sorted(res, key=HlsDirUtil._sort_key)
 
     @staticmethod
     def normalize_tile(tile: str) -> str:
@@ -851,17 +892,30 @@ class HlsImgUtil:
         return res
 
     @staticmethod
+    def _sort_key(filepath):
+        m = re.search(HLS_IMG_REGEX, filepath)
+        if m:
+            return (int(m.group('year')), int(m.group('doy')), m.group('time'), m.group('sensor'), m.group('tile'))
+        return (0, 0, "", "", os.path.basename(filepath))
+
+    @staticmethod
     def list_by_comp_freq(infiles: List, freq: CompositeFrequency, year: int, nth: int):
         comp_rule = CompositeRule.get_rule(freq)
         if freq == CompositeFrequency.CF_1_Year:
-            return HlsImgUtil.list_by_year(infiles, year)
+            res = HlsImgUtil.list_by_year(infiles, year)
         elif freq == CompositeFrequency.CF_1_Month:
-            return HlsImgUtil.list_by_month(infiles, year, nth)
-        elif freq == CompositeFrequency.CF_2_Week or \
-                freq == CompositeFrequency.CF_15_Day or \
-                freq == CompositeFrequency.CF_10_Day or \
-                freq == CompositeFrequency.CF_1_Week:
-            return HlsImgUtil.list_by_comp_rule(infiles, comp_rule, nth)
+            res = HlsImgUtil.list_by_month(infiles, year, nth)
+        elif freq in (CompositeFrequency.CF_3_Month,
+                      CompositeFrequency.CF_2_Week,
+                      CompositeFrequency.CF_15_Day,
+                      CompositeFrequency.CF_10_Day,
+                      CompositeFrequency.CF_1_Week,
+                      CompositeFrequency.CF_1_Day):
+            year_files = HlsImgUtil.list_by_year(infiles, year)
+            res = HlsImgUtil.list_by_comp_rule(year_files, comp_rule, nth)
+        else:
+            raise ValueError(f"unsupported composite frequency: {freq}")
+        return sorted(res, key=HlsImgUtil._sort_key)
 
     @staticmethod
     def get_filename_prefix(filename):

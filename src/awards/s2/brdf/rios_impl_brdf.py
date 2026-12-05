@@ -54,6 +54,39 @@ def average(input_files, output_file, x_window_size=None, y_window_size=None):
     applier.apply(_cal_average, infiles, outfiles, controls=controls)
     
 
+def _cal_average_azimuth(info, inputs, outputs):
+    """
+    Called from RIOS. Circularly average azimuth angles (scaled by ANGLE_SCALE) using (sin, cos) -> atan2.
+    """
+    sin_tot = np.zeros_like(inputs.imgs[0], dtype=np.float64)
+    cos_tot = np.zeros_like(inputs.imgs[0], dtype=np.float64)
+    for img in inputs.imgs:
+        rad = np.deg2rad(img.astype(np.float64) / ANGLE_SCALE)
+        sin_tot += np.sin(rad)
+        cos_tot += np.cos(rad)
+    avg_deg = np.rad2deg(np.arctan2(sin_tot, cos_tot)) % 360.0
+    outputs.avg = np.rint(avg_deg * ANGLE_SCALE).astype(inputs.imgs[0].dtype)
+
+
+def average_azimuth(input_files, output_file, x_window_size=None, y_window_size=None):
+    infiles = applier.FilenameAssociations()
+    infiles.imgs = input_files
+
+    outfiles = applier.FilenameAssociations()
+    outfiles.avg = output_file
+
+    controls = applier.ApplierControls()
+    controls.setReferenceImage(infiles.imgs[0])
+    if x_window_size is not None:
+        controls.setWindowXsize(x_window_size)
+    if y_window_size is not None:
+        controls.setWindowYsize(y_window_size)
+    controls.setCalcStats(False)
+    controls.setOutputDriverName('GTiff')
+    controls.setCreationOptions(["COMPRESS=LZW", "PREDICTOR=2", "TILED=YES"])
+    applier.apply(_cal_average_azimuth, infiles, outfiles, controls=controls)
+
+
 def _cal_nbar(info, inputs, outputs, other_args):
     """
     Called from RIOS. calculate NBAR via BRDF correction
@@ -61,7 +94,7 @@ def _cal_nbar(info, inputs, outputs, other_args):
     band = other_args.band
     nodata = other_args.nodata
 
-    arr_3d_in_int = inputs.infile.astype(np.int)
+    arr_3d_in_int = inputs.infile.astype(np.int32)
     arr_in_int = arr_3d_in_int[0]
     arr_mask = np.ma.masked_not_equal(arr_in_int, nodata).mask
     arr_in = arr_in_int / SR_SCALE

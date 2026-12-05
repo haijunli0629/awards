@@ -60,8 +60,12 @@ def process_single_band(sat: Satellite, indir, resolution, band_name,
     idx_imgs = []
     is_done = False
     gap_fill_intv = comp_rule.gap_fill_interval
-    min_nth_candidate = min(nth_of_frequencies) - gap_fill_intv
-    max_nth_candidate = max(nth_of_frequencies) + gap_fill_intv
+    if nth_of_frequencies is None or len(nth_of_frequencies) == 0:
+        min_nth_candidate = 1
+        max_nth_candidate = comp_cnt
+    else:
+        min_nth_candidate = min(nth_of_frequencies) - gap_fill_intv
+        max_nth_candidate = max(nth_of_frequencies) + gap_fill_intv
 
     for i in range(1, comp_cnt + 1):
         if i < min_nth_candidate or i > max_nth_candidate:
@@ -93,7 +97,7 @@ def process_single_band(sat: Satellite, indir, resolution, band_name,
         else:
             raise ValueError(f"no files found for intervals for band ({band_name}) in dir ({indir})")
 
-    img_space = LinearGapFillImgSpace(sat, comp_rule, intervals, val_imgs, doy_imgs, idx_imgs)
+    img_space = LinearGapFillImgSpace(sat, comp_rule, intervals, val_imgs, doy_imgs, idx_imgs, comp=composite)
 
     # -------------- 2. read data in root rank, send to other ranks
     info = img_space.info
@@ -115,17 +119,7 @@ def process_single_band(sat: Satellite, indir, resolution, band_name,
         if nth_of_frequencies is not None and i not in nth_of_frequencies:
             logger.debug("only interpolation for nth_of_frequencies: %s, skip current: %s" % (nth_of_frequencies, i))
             continue
-        if i == 1 or i == comp_cnt:
-            logger.warning("can not apply linear interpolation to the fist/last composite image, skipping")
-            continue
-        max_interval = img_space.max_valid_interval
-        min_interval = img_space.min_valid_interval
-        if not (min_interval < i < max_interval):
-            # logger.warning(f"tgt_interval ({i}) >= max_valid_interval ({max_interval}), skip.")
-            logger.warning(f"tgt_interval ({i}) is not in the valid range, min_interval: {min_interval}, "
-                           f"max_interval: {max_interval}, boundary interval should be excluded, skip.")
-            continue
-        # current image to be interpolated
+        # current image to be interpolated or copied on boundary intervals
         suffix = f"{comp_freq.name}.{resolution}.{year}.{i:02d}.{band_name}.tif"
         bandfiles = file_util.list_files(indir, suffix, recursive=False)
         if len(bandfiles) == 0:
@@ -142,12 +136,29 @@ def process_single_band(sat: Satellite, indir, resolution, band_name,
         granule_filename = file_util.get_filename_in_path(meta_granule)
         in_granule = f"{indir}/{granule_filename}"
         if file_util.exists(in_granule) and not file_util.exists(meta_granule):
-            file_util.cp(in_granule, meta_granule)
+            if rank == ROOT:
+                file_util.cp(in_granule, meta_granule)
 
         if not with_overwrite:
             if file_util.exists(outfile) and file_util.exists(out_meta_idx) and file_util.exists(out_meta_doy):
                 logger.warning(f"all outputs exist, skip. outfile: {outfile}")
                 continue
+
+        max_interval = img_space.max_valid_interval
+        min_interval = img_space.min_valid_interval
+        if i == 1 or i == comp_cnt or not (min_interval < i < max_interval):
+            # Preserve boundary intervals by copying source composite + metadata directly instead of dropping them
+            if rank == ROOT:
+                in_img, in_meta_idx, in_meta_doy, _ = CompImgUtil._gen_related_filepaths(
+                    indir, basename, suffix, with_individual_meta)
+                logger.info(f"boundary interval {i} (valid range {min_interval}..{max_interval}): copying source files to {outdir}")
+                if file_util.exists(in_img):
+                    file_util.cp(in_img, outfile)
+                if file_util.exists(in_meta_idx):
+                    file_util.cp(in_meta_idx, out_meta_idx)
+                if file_util.exists(in_meta_doy):
+                    file_util.cp(in_meta_doy, out_meta_doy)
+            continue
 
         cur_img = "%s/%s" % (indir, file_util.get_filename_in_path(outfile))
         logger.info("%s/%s: cur_img: %s" % (i, comp_cnt, cur_img))
@@ -159,9 +170,9 @@ def process_single_band(sat: Satellite, indir, resolution, band_name,
 def do(indir, resolution, band_list, year, nodata_list, frequency, outdir, nth_of_frequencies,
        batch_size_in_height, batch_size_in_width,
        with_overwrite=False, with_individual_meta=False):
-    comp_freq = FREQUENCY_DICT[frequency]
+    comp_freq = FREQUENCY_DICT.get(frequency)
     if comp_freq is None:
-        raise ValueError("unsupported frequency: %s \n %s" % frequency, const.COMPOSITE_FREQUENCY_USAGE)
+        raise ValueError("unsupported frequency: %s \n %s" % (frequency, const.COMPOSITE_FREQUENCY_USAGE))
 
     composite = Composite(comp_freq, invalid_data=nodata_list)
 

@@ -189,76 +189,83 @@ def nearest_interp2d_as_int(arr_2d, tgt_width, tgt_height):
     return res
 
 
-def interp2d_as_int(arr_2d, tgt_width, tgt_height):
-    """ linear interpolate from 5km angles to target resolution (default: 10m) """
-    valid_angle_num = S2MetaUtil.CNT_5KM_ANGLE - 1  # 22, we only need 22 pixels in 5km
+def _interp2d_scalar_grid(arr_2d, tgt_width, tgt_height):
+    """Interpolate a 2D 5 km angle grid over its full extent onto exact pixel centers."""
+    arr_2d = np.asarray(arr_2d, dtype=np.float64)
+    n_rows, n_cols = arr_2d.shape
     df = pd.DataFrame(data=arr_2d)
-    # df.to_csv("/root/tmp/tmp.arr.2d.angle.3.csv", index=False)
-    # get all rows having more than 2 valid values for interp1d in rows
     valid_cnt_series = df.count(axis=1)
-    # first/last idx for row having more than 2 valid values
-    # to ensure that there are at least 2 values for interpolation in row direction
     idx_valid_cnt_first = valid_cnt_series.replace([0, 1], np.nan).first_valid_index()
     idx_valid_cnt_last = valid_cnt_series.replace([0, 1], np.nan).last_valid_index()
     if idx_valid_cnt_first is None or idx_valid_cnt_last is None:
-        logger.warning("cannot use interp2d_as_int directly, try nearest_interp2d_as_int...")
-        return nearest_interp2d_as_int(arr_2d, tgt_width, tgt_height)
+        return None
 
-    cnt = len(df)
     df_intp_row = df.copy().iloc[idx_valid_cnt_first:idx_valid_cnt_last + 1]
-    # interp1d for rows in vertical (column) direction
     for idx, row in df_intp_row.iterrows():
         first = int(row.first_valid_index())
         last = int(row.last_valid_index())
         x = np.arange(first, last + 1)
         y = df.iloc[idx, first:last + 1].values
         f = interpolate.interp1d(x, y, fill_value='extrapolate')
-        tgt_x = np.arange(0, cnt)
-        df_intp_row.loc[idx] = f(tgt_x)
-    # set initial rows having less than 2 valid rows in to the df, for interp1d in cols
+        df_intp_row.loc[idx] = f(np.arange(0, n_cols))
     for idx, row in df.iterrows():
         if idx not in df_intp_row.index:
             df_intp_row.loc[idx] = row
     df_intp_row = df_intp_row.sort_index()
-    # for interp1d in cols (vertical)
+
     df_intp_row_col = df_intp_row.copy()
-    i = 0
-    for col in df_intp_row:
+    for i, col in enumerate(df_intp_row):
         column = df_intp_row[col]
         first = int(column.first_valid_index())
         last = int(column.last_valid_index())
-        if first == last:  # only 1 value in current column, then we can not interpolate
-            df_intp_row_col[col] = column[first]  # repeats the same value
+        if first == last:
+            df_intp_row_col[col] = column[first]
         else:
             x = np.arange(first, last + 1)
             y = df_intp_row.iloc[first:last + 1, i].values
             f = interpolate.interp1d(x, y, fill_value='extrapolate')
-            tgt_x = np.arange(0, cnt)
-            df_intp_row_col[col] = f(tgt_x)
-        i += 1
-    # only need 22*22 grids
-    df_intp_row_col_22 = df_intp_row_col.iloc[0:valid_angle_num, 0:valid_angle_num]
-    xmin, xmax = 1, valid_angle_num
-    ymin, ymax = 1, valid_angle_num
-    x = np.linspace(xmin, xmax, num=valid_angle_num)
-    y = np.linspace(ymin, ymax, num=valid_angle_num)
-    z = df_intp_row_col_22.to_numpy()
-    # f = interpolate.interp2d(x, y, z)  # 2d interpolation, will handle nan values
-    f = interpolate.RectBivariateSpline(x, y, z)  # 2d interpolation, will NOT handle nan values, but faster
+            df_intp_row_col[col] = f(np.arange(0, n_rows))
 
-    # use linear space so your new range also goes from 0 to 22, with 10980 intervals for 10-m resolution
-    x_tgt = np.linspace(xmin, xmax, tgt_width)
-    y_tgt = np.linspace(ymin, ymax, tgt_height)
-    res_arr_2d = f(x_tgt, y_tgt)
-    # replace nan before converting to int
-    rep_val = -1
-    res_arr_2d[np.isnan(res_arr_2d)] = rep_val
+    # Preserve the full 23x23 (0..110 km) grid instead of truncating index 22 and stretching 0..105 km across 109.8 km
+    row_coords = np.arange(n_rows, dtype=np.float64)
+    col_coords = np.arange(n_cols, dtype=np.float64)
+    z = df_intp_row_col.to_numpy()
+    kx = min(3, n_rows - 1)
+    ky = min(3, n_cols - 1)
+    f = interpolate.RectBivariateSpline(row_coords, col_coords, z, kx=kx, ky=ky)
 
-    df_res = pd.DataFrame(data=res_arr_2d)
-    df_res = df_res.multiply(ANGLE_SCALE).round().astype(int)  # rescale to int16
-    arr = df_res.to_numpy()
+    if n_rows == S2MetaUtil.CNT_5KM_ANGLE and n_cols == S2MetaUtil.CNT_5KM_ANGLE:
+        # Standard Sentinel-2 109.8 km tile on 5 km angle grid (grid nodes at 0, 5, ..., 110 km)
+        tile_span_in_grid = 109800.0 / 5000.0  # 21.96
+        y_tgt = (np.arange(tgt_height, dtype=np.float64) + 0.5) * (tile_span_in_grid / tgt_height)
+        x_tgt = (np.arange(tgt_width, dtype=np.float64) + 0.5) * (tile_span_in_grid / tgt_width)
+    else:
+        y_tgt = np.linspace(0.0, n_rows - 1.0, tgt_height)
+        x_tgt = np.linspace(0.0, n_cols - 1.0, tgt_width)
+    return f(y_tgt, x_tgt)
 
-    # replace -999 (nan) to 0
-    rep_val_scale_int = rep_val * ANGLE_SCALE
-    arr[arr == rep_val_scale_int] = 0
+
+def interp2d_as_int(arr_2d, tgt_width, tgt_height, is_azimuth=False):
+    """ interpolate from 5km angles to target resolution (default: 10m); unwraps azimuths via (sin, cos) """
+    arr_2d = np.asarray(arr_2d, dtype=np.float64)
+    if is_azimuth:
+        rad = np.deg2rad(arr_2d)
+        sin_grid = np.sin(rad)
+        cos_grid = np.cos(rad)
+        sin_intp = _interp2d_scalar_grid(sin_grid, tgt_width, tgt_height)
+        cos_intp = _interp2d_scalar_grid(cos_grid, tgt_width, tgt_height)
+        if sin_intp is None or cos_intp is None:
+            logger.warning("cannot use interp2d_as_int directly, try nearest_interp2d_as_int...")
+            return nearest_interp2d_as_int(arr_2d, tgt_width, tgt_height)
+        res_arr_2d = np.rad2deg(np.arctan2(sin_intp, cos_intp)) % 360.0
+    else:
+        res_arr_2d = _interp2d_scalar_grid(arr_2d, tgt_width, tgt_height)
+        if res_arr_2d is None:
+            logger.warning("cannot use interp2d_as_int directly, try nearest_interp2d_as_int...")
+            return nearest_interp2d_as_int(arr_2d, tgt_width, tgt_height)
+
+    nan_mask = np.isnan(res_arr_2d)
+    res_arr_2d = np.where(nan_mask, 0.0, res_arr_2d)
+    arr = np.rint(res_arr_2d * ANGLE_SCALE).astype(np.int32)
+    arr[nan_mask] = 0
     return arr

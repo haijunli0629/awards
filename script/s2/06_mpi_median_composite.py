@@ -64,7 +64,7 @@ def main():
     logger.debug("composite by rule: %s" % composite)
 
     files = file_util.list_files(outdir, ".tif", recursive=False)
-    if out_count_of_files == len(files):
+    if not with_overwrite and out_count_of_files > 0 and out_count_of_files == len(files):
         logger.warning(f"out_count_of_files == {out_count_of_files} in outdir: {outdir}, skip...")
         if with_delete:
             if rank == ROOT:

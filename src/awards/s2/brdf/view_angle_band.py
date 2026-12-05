@@ -67,7 +67,7 @@ def do(xml, outdir, resolution=S2MetaUtil.INT_R10M, band_list=const.S2_SR_LIST, 
         if not with_overwrite and file_util.exists(outfile_vaa):
             logger.warning("the target outfile exists, skip. file: %s" % outfile_vaa)
         else:
-            arr_vaa_intp = c_factor.interp2d_as_int(arr_vaa, width, height)
+            arr_vaa_intp = c_factor.interp2d_as_int(arr_vaa, width, height, is_azimuth=True)
             logger.info("write for vaa: %s" % outfile_vaa)
             gdal_func.writeArr2Tif(outfile_vaa, arr_vaa_intp, 1, noData=const.Zero,
                                    gdal_dtype=gdalconst.GDT_Int16,
@@ -87,7 +87,7 @@ def do(xml, outdir, resolution=S2MetaUtil.INT_R10M, band_list=const.S2_SR_LIST, 
         logger.warning("the target outfile exists, skip. file: %s" % outfile_vaa_mean)
     else:
         logger.info("calculate for vaa_mean: %s" % outfile_vaa_mean)
-        rios_impl_brdf.average(vaa_files, outfile_vaa_mean, x_window_size=X_WINDOW_SIZE, y_window_size=Y_WINDOW_SIZE)
+        rios_impl_brdf.average_azimuth(vaa_files, outfile_vaa_mean, x_window_size=X_WINDOW_SIZE, y_window_size=Y_WINDOW_SIZE)
 
 
 def main():

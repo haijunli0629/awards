@@ -86,9 +86,9 @@ def process_single_band(indir, resolution, band_name, composite: Composite, outd
 
 def validate_comp_then_rm(indir, resolution, band_list, composite: Composite, outdir, nth_of_frequencies,
                           with_simple_out_band=False, with_individual_meta=True):
-    granule_dirs = None
-    if rank == ROOT:
-        granule_dirs = file_util.list_dirs(indir, suffix=".SAFE", recursive=True)
+    if rank != ROOT:
+        return
+    granule_dirs = file_util.list_dirs(indir, suffix=".SAFE", recursive=True)
 
     if len(granule_dirs) == 0:
         logger.warning("no granule_dirs found in [%s], skip." % indir)
@@ -158,7 +158,10 @@ def validate_comp_then_rm(indir, resolution, band_list, composite: Composite, ou
                 valid = False
 
         if valid:
+            from awards.s2.preprocess import mpi_proc_safes_delete
             cur_granules = dir_util.list_by_comp_freq(granule_dirs, comp_freq, year, i)
             logger.info(f"all valid, remove files in safes: {cur_granules}")
+            for safe_dir in cur_granules:
+                mpi_proc_safes_delete.delete_for_one_safe(safe_dir)
         else:
             logger.error("invalid tiff found, skip mpi_proc_safes_delete...")

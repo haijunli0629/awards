@@ -19,9 +19,11 @@ def _pred_prob_with_trees_parallel(X_test, forest, jobs_limit=100):
 
     # Parallel loop, returns values as a list
     n_jobs = forest.n_jobs
-    if n_jobs == -1 and forest.n_estimators > jobs_limit:
+    if n_jobs is None:
+        n_jobs = 1
+    elif n_jobs == -1 and forest.n_estimators > jobs_limit:
         n_jobs = jobs_limit
-    if n_jobs != -1 and n_jobs > jobs_limit:
+    elif n_jobs != -1 and n_jobs > jobs_limit:
         n_jobs = jobs_limit
     logger.debug("_pred_prob_with_trees_parallel, n_jobs: %s" % n_jobs)
     res = Parallel(n_jobs=n_jobs, verbose=forest.verbose, prefer='threads')(

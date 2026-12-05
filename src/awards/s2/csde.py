@@ -5,6 +5,7 @@ import logging
 import os
 import sys
 import time
+import zipfile
 from getpass import getpass
 from pathlib import Path
 
@@ -28,29 +29,41 @@ CATALOGUE = "https://catalogue.dataspace.copernicus.eu/odata/v1"
 TOKEN_URL = "https://identity.dataspace.copernicus.eu/auth/realms/CDSE/protocol/openid-connect/token"
 CLIENT_ID = "cdse-public"
 
-USERNAME = os.environ.get("CDSE_USERNAME") or input("CDSE username (email): ").strip()
+_CACHED_TOKEN = None
+_TOKEN_EXPIRES_AT = 0.0
+_CACHED_CREDENTIALS = None
 
-if sys.platform == "win32":
-    PWD = os.environ.get("CDSE_PASSWORD") or input("CDSE password (visible): ").strip()
-else:
-    PWD = os.environ.get("CDSE_PASSWORD") or getpass("CDSE password: ")
 
-# If you use 2FA (TOTP), put it here; otherwise leave empty
-# TOTP = os.environ.get("CDSE_TOTP") or input("TOTP (press Enter if none): ").strip()
+def get_access_token(force_refresh: bool = False) -> str:
+    """Lazily obtain and refresh the CDSE OAuth2 access token (never prompts at import time)."""
+    global _CACHED_TOKEN, _TOKEN_EXPIRES_AT, _CACHED_CREDENTIALS
+    now = time.time()
+    if not force_refresh and _CACHED_TOKEN and now < (_TOKEN_EXPIRES_AT - 60):
+        return _CACHED_TOKEN
 
-DATA = {
-    "client_id": CLIENT_ID,
-    "username": USERNAME,
-    "password": PWD,
-    "grant_type": "password",
-}
-# if TOTP:
-#     DATA["totp"] = TOTP
+    if _CACHED_CREDENTIALS is None:
+        username = os.environ.get("CDSE_USERNAME") or input("CDSE username (email): ").strip()
+        if sys.platform == "win32":
+            pwd = os.environ.get("CDSE_PASSWORD") or input("CDSE password (visible): ").strip()
+        else:
+            pwd = os.environ.get("CDSE_PASSWORD") or getpass("CDSE password: ")
+        _CACHED_CREDENTIALS = (username, pwd)
 
-RESP = requests.post(TOKEN_URL, data=DATA, timeout=60)
-RESP.raise_for_status()
-ACCESS_TOKEN = RESP.json()["access_token"]
-logger.info("Token OK (will expire; re-run this if downloads start failing).")
+    username, pwd = _CACHED_CREDENTIALS
+    data = {
+        "client_id": CLIENT_ID,
+        "username": username,
+        "password": pwd,
+        "grant_type": "password",
+    }
+    resp = requests.post(TOKEN_URL, data=data, timeout=60)
+    resp.raise_for_status()
+    payload = resp.json()
+    _CACHED_TOKEN = payload["access_token"]
+    expires_in = float(payload.get("expires_in", 600))
+    _TOKEN_EXPIRES_AT = now + expires_in
+    logger.info("CDSE token acquired (expires in %.0fs).", expires_in)
+    return _CACHED_TOKEN
 
 
 def build_filter(tiles, start, end, product_type, max_cloud=None):
@@ -100,9 +113,10 @@ def query(tiles, start_date, end_date, product_type, max_cloud, outcsv=None):
     df = fetch_all_products(query_url, session=sess)
     cnt = len(df)
     logger.info(f"Found: {cnt} images")
-    for i, name in enumerate(df['Name'].values, start=1):
-        logger.info(f"{i}/{cnt}: {name}")
-    
+    if cnt > 0 and 'Name' in df.columns:
+        for i, name in enumerate(df['Name'].values, start=1):
+            logger.info(f"{i}/{cnt}: {name}")
+
     if outcsv is not None:
         df.to_csv(outcsv, index=False, header=True, sep=',')
     return df
@@ -157,9 +171,12 @@ def download_one(product_id: str, name: str, out_dir: Path, token: str, chunk_si
     return out_path, "downloaded"
 
 
-def download(start_date, end_date, tiles_list, cloud_cover, level, outdir, overwrite=False):
+def download(start_date, end_date, tiles_list, cloud_cover, level, outdir, overwrite=False, extract=True):
     logger.info("query...")
     df = query(tiles_list, start_date, end_date, level, cloud_cover)
+    if df.empty:
+        logger.warning("No Sentinel-2 products found to download.")
+        return
 
     logger.info("download...")
     cnt = len(df)
@@ -172,13 +189,26 @@ def download(start_date, end_date, tiles_list, cloud_cover, level, outdir, overw
         file_util.mkdir(tile_outdir)
 
         out_path = f"{tile_outdir}/{safe_filename(name)}.zip"
-        if not overwrite and file_util.exists(out_path):
+        safe_path = f"{tile_outdir}/{safe_filename(name)}"
+        if not overwrite and (file_util.exists(out_path) or (extract and file_util.exists(safe_path))):
             logger.warning(f"outfile exist: {out_path}")
             continue
 
         logger.info(f"{i}/{cnt}: {out_path}")
         try:
-            path, status = download_one(pid, name, tile_outdir, ACCESS_TOKEN)
+            token = get_access_token()
+            try:
+                path, status = download_one(pid, name, tile_outdir, token)
+            except requests.HTTPError as e:
+                if getattr(e.response, "status_code", None) == 401:
+                    logger.info("CDSE token expired; refreshing and retrying download...")
+                    token = get_access_token(force_refresh=True)
+                    path, status = download_one(pid, name, tile_outdir, token)
+                else:
+                    raise
+            if extract and zipfile.is_zipfile(path):
+                with zipfile.ZipFile(path, "r") as zf:
+                    zf.extractall(tile_outdir)
         except requests.HTTPError as e:
             msg = (pid, name, f"http_error:{getattr(e.response, 'status_code', None)}", "")
             logger.error(msg)

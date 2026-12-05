@@ -16,6 +16,8 @@ import shutil
 import sys
 import tempfile
 
+from osgeo import gdal
+
 from awards.basic_process import band_math_range, gen_rgb_thumbnail
 from awards.common import const
 from awards.common.const import R10M
@@ -52,7 +54,7 @@ def do(safe_dir, with_thumb=False, with_overwrite=False, with_cld_mask=False, wi
         logger.debug("r10m, generate RGB thumbnail...")
         gen_rgb_thumbnail.do(r10m_indir, R10M, red="B08", green="B04", blue="B03")
 
-    if not file_util.exists(final_cld_msk):
+    if with_cld_mask and not file_util.exists(final_cld_msk):
         raise ValueError("cloud mask not exists: %s" % final_cld_msk)
 
     for band in const.S2_SR_LIST_10m:
@@ -81,7 +83,15 @@ def do(safe_dir, with_thumb=False, with_overwrite=False, with_cld_mask=False, wi
                 logger.debug("r10m, apply msk (%s)..." % band)
                 apply_mask.do(tmp_valid_file, final_cld_msk, outfile)
             else:
-                shutil.copyfile(tmp_valid_file, outfile)
+                # Ensure output .tif is an actual GeoTIFF container (not raw JP2 bytes copied with a .tif extension)
+                file_util.mkdir_for_file(outfile)
+                ds = gdal.Translate(
+                    outfile,
+                    tmp_valid_file,
+                    format="GTiff",
+                    creationOptions=["BIGTIFF=YES", "COMPRESS=LZW", "PREDICTOR=2", "TILED=YES"],
+                )
+                ds = None
             os.chmod(outfile, 0o644)
 
 

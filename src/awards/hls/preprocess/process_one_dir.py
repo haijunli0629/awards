@@ -31,7 +31,7 @@ def _fmask_to_cldmsk_qa(arr_fmask, cloudy_vals=None, clear_vals=None, great_clea
     out_arr_cldmsk = arr_fmask.copy()
     out_arr_qa = arr_fmask.copy()
     cnt = len(out_arr_cldmsk)
-    for i in range(0, cnt):
+    for i in nb.prange(0, cnt):
         if arr_fmask[i] in cloudy_vals:
             out_arr_cldmsk[i] = 1
         if arr_fmask[i] in clear_vals:
@@ -50,7 +50,7 @@ def _fmask_to_cldmsk_qa(arr_fmask, cloudy_vals=None, clear_vals=None, great_clea
 def _limit_range(arr, min_val=0, max_val=10000, nodata=const.HLS_NO_DATA):
     out_arr = arr.copy()
     cnt = len(arr)
-    for i in range(0, cnt):
+    for i in nb.prange(0, cnt):
         val = out_arr[i]
         if val < min_val or val > max_val:
             out_arr[i] = nodata
@@ -61,7 +61,7 @@ def _limit_range(arr, min_val=0, max_val=10000, nodata=const.HLS_NO_DATA):
 def _apply_msk(arr_band, arr_msk, nodata=const.HLS_NO_DATA):
     out_arr = arr_band.copy()
     cnt = len(arr_band)
-    for i in range(0, cnt):
+    for i in nb.prange(0, cnt):
         msk_val = arr_msk[i]
         if msk_val == 1 or msk_val == const.UInt8_NoData:
             out_arr[i] = nodata
@@ -112,7 +112,15 @@ def do(indir, outdir, sensor: Sensor = None, bands=None, with_overwrite=False, w
             info = ImgBasicInfo(bandfile)
             arr_band = gdal_func.readFile2Arr1d(bandfile)
             if with_range_limit:
-                arr_band = _limit_range(arr_band, nodata=const.HLS_NO_DATA)
+                # L30 thermal bands (B10/B11 -> Tir1/Tir2) use signed Celsius*100; preserve sub-freezing (< 0 C) values
+                thermal_bands = {
+                    const.HLS_L30_TIR1,
+                    const.HLS_L30_TIR2,
+                    const.HLS_SR_TIR1,
+                    const.HLS_SR_TIR2,
+                }
+                min_val = (const.HLS_NO_DATA + 1) if band in thermal_bands else 0
+                arr_band = _limit_range(arr_band, min_val=min_val, max_val=10000, nodata=const.HLS_NO_DATA)
             arr_band_valid = _apply_msk(arr_band, arr_msk=arr_cldmsk, nodata=const.HLS_NO_DATA)
             gdal_func.writeArr2TifWithRefFile(reference_file=fmaskfile, outfile=outfile, arr1d=arr_band_valid,
                                               gdal_dtype=info.gdal_dtype, noData=const.HLS_NO_DATA,

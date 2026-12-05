@@ -40,103 +40,143 @@ BASIC_CMD_WITHOUT_TYPE = const.GDAL_CALC + ' --overwrite --quiet --format=gtiff 
                                            '--co="BIGTIFF=YES" --co="COMPRESS=LZW" --co="PREDICTOR=2" --co="TILED=YES" '
 
 # normalized ratio of SWIR1 and SWIR2: (SWIR1-SWRI2)/(SWIR1+SWIR2)
-EXPR_SWSW = "numpy.divide(A - B, A + B, out=numpy.zeros_like(A).astype(numpy.float64), where=(A*B)!=0)"
+EXPR_SWSW = "numpy.divide(A.astype(numpy.float64) - B.astype(numpy.float64), A.astype(numpy.float64) + B.astype(numpy.float64), out=numpy.full_like(A, numpy.nan, dtype=numpy.float64), where=(A.astype(numpy.float64) + B.astype(numpy.float64))!=0)"
 
 # P, V. D. A., et al. (1997). "Using thematic mapper data to identify contrasting soil plains and tillage practices."
 # Photogrammetric Engineering and Remote Sensing 63: 87-93.
 # (SWIR1 - SWIR2)/(SWIR1 + SWIR2)
-# EXPR_NDTI = '(A - B).astype(numpy.float64) / (A + B)'
-EXPR_NDTI = "numpy.divide(A - B, A + B, out=numpy.zeros_like(A).astype(numpy.float64), where=(A*B)!=0)"
+EXPR_NDTI = "numpy.divide(A.astype(numpy.float64) - B.astype(numpy.float64), A.astype(numpy.float64) + B.astype(numpy.float64), out=numpy.full_like(A, numpy.nan, dtype=numpy.float64), where=(A.astype(numpy.float64) + B.astype(numpy.float64))!=0)"
 
 # Tucker C.J. Red and photographic infrared linear combinations for monitoring vegetation
 # Remote Sens. Environ., 8 (2) (1979), pp. 127-150
 # (NIR - R)/(NIR + R)
-# EXPR_NDVI = '(B - A).astype(numpy.float64) / (B + A)'
-EXPR_NDVI = "numpy.divide(B - A, B + A, out=numpy.zeros_like(A).astype(numpy.float64), where=(A*B)!=0)"
+EXPR_NDVI = "numpy.divide(B.astype(numpy.float64) - A.astype(numpy.float64), B.astype(numpy.float64) + A.astype(numpy.float64), out=numpy.full_like(A, numpy.nan, dtype=numpy.float64), where=(B.astype(numpy.float64) + A.astype(numpy.float64))!=0)"
 
 # Gao B C. NDWI—A normalized difference water index for remote sensing of vegetation liquid water from space[J].
 # Remote sensing of environment, 1996, 58(3): 257-266.
 # (NIR - SWIR1)/( NIR + SWIR1)
-# EXPR_NDWI = '(A - B).astype(numpy.float64) / (A + B)'
-EXPR_NDWI = "numpy.divide(A - B, A + B, out=numpy.zeros_like(A).astype(numpy.float64), where=(A*B)!=0)"
+EXPR_NDWI = "numpy.divide(A.astype(numpy.float64) - B.astype(numpy.float64), A.astype(numpy.float64) + B.astype(numpy.float64), out=numpy.full_like(A, numpy.nan, dtype=numpy.float64), where=(A.astype(numpy.float64) + B.astype(numpy.float64))!=0)"
 
 # Salomonson V V, Appel I. Estimating fractional snow cover from MODIS using the normalized difference snow index[J].
 # Remote sensing of environment, 2004, 89(3): 351-360.
 # (GREEN - SWIR1)/(GREEN + SWIR1)
-# EXPR_NDSI = '(A - B).astype(numpy.float64) / (A + B)'
-EXPR_NDSI = "numpy.divide(A - B, A + B, out=numpy.zeros_like(A).astype(numpy.float64), where=(A*B)!=0)"
+EXPR_NDSI = "numpy.divide(A.astype(numpy.float64) - B.astype(numpy.float64), A.astype(numpy.float64) + B.astype(numpy.float64), out=numpy.full_like(A, numpy.nan, dtype=numpy.float64), where=(A.astype(numpy.float64) + B.astype(numpy.float64))!=0)"
 
 # Zha Y, Gao J, Ni S. Use of normalized difference built-up index in automatically mapping urban areas from TM
 # imagery[J]. International journal of remote sensing, 2003, 24(3): 583-594.
 # (SWIR1 - NIR)/(SWIR1 + NIR)
-# EXPR_NDBI = '(B - A).astype(numpy.float64) / (B + A)'
-EXPR_NDBI = "numpy.divide(B - A, B + A, out=numpy.zeros_like(A).astype(numpy.float64), where=(A*B)!=0)"
+EXPR_NDBI = "numpy.divide(B.astype(numpy.float64) - A.astype(numpy.float64), B.astype(numpy.float64) + A.astype(numpy.float64), out=numpy.full_like(A, numpy.nan, dtype=numpy.float64), where=(B.astype(numpy.float64) + A.astype(numpy.float64))!=0)"
 
 # Key, C. H. and N. C. Benson (2006). Landscape Assessment: Ground measure of severity, the Composite Burn Index;
 # and Remote sensing of severity, the Normalized Burn Ratio. Ogden, UT.
 # (NIR - SWIR2)/( NIR + SWIR2)
 # for model features, we do not use NBR, since we already have NDWI
-# EXPR_NBR = '(A - B).astype(numpy.float64) / (A + B)'
-EXPR_NBR = "numpy.divide(A - B, A + B, out=numpy.zeros_like(A).astype(numpy.float64), where=(A*B)!=0)"
+EXPR_NBR = "numpy.divide(A.astype(numpy.float64) - B.astype(numpy.float64), A.astype(numpy.float64) + B.astype(numpy.float64), out=numpy.full_like(A, numpy.nan, dtype=numpy.float64), where=(A.astype(numpy.float64) + B.astype(numpy.float64))!=0)"
 
 # Huete, A., Didan, K., Miura, T., Rodriguez, E.P., Gao, X. and Ferreira, L.G., 2002. Overview of the radiometric and
 # biophysical performance of the MODIS vegetation indices. Remote sensing of environment, 83(1-2), pp.195-213.
 # 2.5 * (NIR - RED) / (NIR + 6*RED - 7.5*BLUE + 1)
 # blue -> A, red -> B, nir -> C  # fix calculation EVI 2023/01/15
 # ======= this is NOT a simple ratio relationship, so we should use real SR in [0.0, 1.0] ======
-EXPR_EVI = '2.5 * (C - B) / (C + 6 * B - 7.5 * A + 1)'
-FORMAT_EVI = '2.5 * (C - B) * {0} / (C * {0} + 6 * B * {0} - 7.5 * A * {0} + 1)'  # scale to real SR
+EXPR_EVI = (
+    "numpy.divide("
+    "2.5 * (C.astype(numpy.float64) - B.astype(numpy.float64)), "
+    "C.astype(numpy.float64) + 6.0 * B.astype(numpy.float64) - 7.5 * A.astype(numpy.float64) + 1.0, "
+    "out=numpy.full_like(A, numpy.nan, dtype=numpy.float64), "
+    "where=(C.astype(numpy.float64) + 6.0 * B.astype(numpy.float64) - 7.5 * A.astype(numpy.float64) + 1.0)!=0"
+    ")"
+)
+FORMAT_EVI = (
+    "numpy.divide("
+    "2.5 * (C.astype(numpy.float64) - B.astype(numpy.float64)) * {0}, "
+    "(C.astype(numpy.float64) + 6.0 * B.astype(numpy.float64) - 7.5 * A.astype(numpy.float64)) * {0} + 1.0, "
+    "out=numpy.full_like(A, numpy.nan, dtype=numpy.float64), "
+    "where=((C.astype(numpy.float64) + 6.0 * B.astype(numpy.float64) - 7.5 * A.astype(numpy.float64)) * {0} + 1.0)!=0"
+    ")"
+)  # scale to real SR
 
 # Huete A R. A soil-adjusted vegetation index (SAVI)[J]. Remote sensing of environment, 1988, 25(3): 295-309.
 # (NIR - RED) / (NIR + RED + L) * (1 + L)
 # L = 0.5
 # ======= this is NOT a simple ratio relationship, so we should use real SR in [0.0, 1.0] ======
-EXPR_SAVI = '(B - A).astype(numpy.float64) / (B + A + 0.5) * (1 + 0.5)'
-FORMAT_SAVI = '(B - A) * {0} / (B * {0} + A * {0} + 0.5) * (1 + 0.5)'  # scale to real SR
+EXPR_SAVI = (
+    "numpy.divide("
+    "(B.astype(numpy.float64) - A.astype(numpy.float64)) * 1.5, "
+    "B.astype(numpy.float64) + A.astype(numpy.float64) + 0.5, "
+    "out=numpy.full_like(A, numpy.nan, dtype=numpy.float64), "
+    "where=(B.astype(numpy.float64) + A.astype(numpy.float64) + 0.5)!=0"
+    ")"
+)
+FORMAT_SAVI = (
+    "numpy.divide("
+    "(B.astype(numpy.float64) - A.astype(numpy.float64)) * {0} * 1.5, "
+    "(B.astype(numpy.float64) + A.astype(numpy.float64)) * {0} + 0.5, "
+    "out=numpy.full_like(A, numpy.nan, dtype=numpy.float64), "
+    "where=((B.astype(numpy.float64) + A.astype(numpy.float64)) * {0} + 0.5)!=0"
+    ")"
+)  # scale to real SR
 
 # Frampton W J, Dash J, Watmough G, et al. Evaluating the capabilities of Sentinel-2 for quantitative estimation of
 # biophysical variables in vegetation[J]. ISPRS journal of photogrammetry and remote sensing, 2013, 82: 83-92.
-# 705 + 35 * ((((RE3 + R)/2) − RE1)/(RE2 − RE1))
-# 705 + 35 * ((((B7 + B4)/2) − B5)/(B6 − B5))
+# 705 + 35 * ((((RE3 + R)/2) - RE1)/(RE2 - RE1))
+# 705 + 35 * ((((B7 + B4)/2) - B5)/(B6 - B5))
 # B4: A, B5: B, B6: C, B7: D
 # Red Edge Position
-# EXPR_REP = '705 + 35 * ((((D + A).astype(numpy.float64) / 2) - B).astype(numpy.float64)/ (C - A))'
-EXPR_REP = '705 + 35 * (' \
-           'numpy.divide(' \
-           '((D + A).astype(numpy.float64) / 2) - B, ' \
-           'C - A, ' \
-           'out=numpy.zeros_like(A).astype(numpy.float64), ' \
-           'where=( ((A*B*C*D)!=0) & (C!=A) )' \
-           ')' \
-           ')'
+EXPR_REP = (
+    "numpy.where("
+    "(C.astype(numpy.float64) != B.astype(numpy.float64)), "
+    "705.0 + 35.0 * numpy.divide("
+    "((D.astype(numpy.float64) + A.astype(numpy.float64)) / 2.0) - B.astype(numpy.float64), "
+    "C.astype(numpy.float64) - B.astype(numpy.float64), "
+    "out=numpy.full_like(A, numpy.nan, dtype=numpy.float64), "
+    "where=(C.astype(numpy.float64) != B.astype(numpy.float64))"
+    "), "
+    "numpy.nan)"
+)
 
 # Frampton W J, Dash J, Watmough G, et al. Evaluating the capabilities of Sentinel-2 for quantitative estimation of
 # biophysical variables in vegetation[J]. ISPRS journal of photogrammetry and remote sensing, 2013, 82: 83-92.
 # Inverted Red-Edge Chlorophyll Index
-# (RE3 − R)/(RE1/RE2)
+# (RE3 - R)/(RE1/RE2) = (RE3 - R) * RE2 / RE1
 # B4: A, B5: B, B6: C, B7: D
 # ======= this is NOT a simple ratio relationship, so we should use real SR in [0.0, 1.0] ======
-EXPR_IRECI = '(D - A).astype(numpy.float64) / (B.astype(numpy.float64) / C)'
-# FORMAT_IRECI = '(D - A).astype(numpy.float64) * {0} / (B.astype(numpy.float64) / C)'    # scale to real SR
-# To avoid true_divide by zero:
-# https://stackoverflow.com/questions/26248654/how-to-return-0-with-divide-by-zero/37977222#37977222
-FORMAT_IRECI = "numpy.divide(" \
-               "(D - A) * {0}, " \
-               "numpy.divide(" \
-               "B, " \
-               "C, " \
-               "out=numpy.zeros_like(B).astype(numpy.float64), " \
-               "where = (B*C)!=0)," \
-               "out = numpy.zeros_like(A).astype(numpy.float64), " \
-               "where = (A*B*C*D)!=0" \
-               ")"
+EXPR_IRECI = (
+    "numpy.divide("
+    "(D.astype(numpy.float64) - A.astype(numpy.float64)) * C.astype(numpy.float64), "
+    "B.astype(numpy.float64), "
+    "out=numpy.full_like(A, numpy.nan, dtype=numpy.float64), "
+    "where=(B.astype(numpy.float64) != 0) & (C.astype(numpy.float64) != 0)"
+    ")"
+)
+FORMAT_IRECI = (
+    "numpy.divide("
+    "(D.astype(numpy.float64) - A.astype(numpy.float64)) * {0} * C.astype(numpy.float64), "
+    "B.astype(numpy.float64), "
+    "out=numpy.full_like(A, numpy.nan, dtype=numpy.float64), "
+    "where=(B.astype(numpy.float64) != 0) & (C.astype(numpy.float64) != 0)"
+    ")"
+)
 
 # Badgley, G., Field, C.B. and Berry, J.A., 2017. Canopy near-infrared reflectance and terrestrial photosynthesis.
 # Science advances, 3(3), p.e1602244.
-# NIRv = NDIV * NIR = (NIR - R) / (NIR + R) * NIR
+# NIRv = NDVI * NIR = (NIR - R) / (NIR + R) * NIR
 #                   = (B - A) / (B + A) * B
-EXPR_NIRv = "numpy.divide(B - A, B + A, out=numpy.zeros_like(A).astype(numpy.float64), where=(A*B)!=0) * B"
-FORMAT_NIRv = "numpy.divide(B - A, B + A, out=numpy.zeros_like(A).astype(numpy.float64), where=(A*B)!=0) * B * {0}"  # scale to real SR
+EXPR_NIRv = (
+    "numpy.divide("
+    "B.astype(numpy.float64) - A.astype(numpy.float64), "
+    "B.astype(numpy.float64) + A.astype(numpy.float64), "
+    "out=numpy.full_like(A, numpy.nan, dtype=numpy.float64), "
+    "where=(B.astype(numpy.float64) + A.astype(numpy.float64))!=0"
+    ") * B.astype(numpy.float64)"
+)
+FORMAT_NIRv = (
+    "numpy.divide("
+    "B.astype(numpy.float64) - A.astype(numpy.float64), "
+    "B.astype(numpy.float64) + A.astype(numpy.float64), "
+    "out=numpy.full_like(A, numpy.nan, dtype=numpy.float64), "
+    "where=(B.astype(numpy.float64) + A.astype(numpy.float64))!=0"
+    ") * B.astype(numpy.float64) * {0}"
+)  # scale to real SR
 
 
 @DeprecationWarning
@@ -163,11 +203,12 @@ def scale(infile, outfile, scale_factor=10000, gdtype=const.Int16, nodata=const.
 
 def scale_and_limit(infile, outfile, scale_factor=10000, ini_min_val=-1, ini_max_val=1, dtype=const.Int16,
                     nodata=const.Int16_NoData):
-    """ limit valid range [-1, 1] """
+    """ limit valid range [ini_min_val, ini_max_val] and map invalid/out-of-range pixels to nodata """
     logger.debug("scale_and_limit, infile: %s, outfile: %s" % (infile, outfile))
     func.mkdir_for_file(outfile)
     other_args = ' --type=%s --NoDataValue=%s' % (dtype, nodata)
-    expression = 'A * logical_and(A >= {1}, A <= {2}) * {0}'.format(scale_factor, ini_min_val, ini_max_val)
+    expression = 'numpy.where(numpy.isfinite(A) & (A >= {1}) & (A <= {2}), numpy.rint(A * {0}), {3})'.format(
+        scale_factor, ini_min_val, ini_max_val, nodata)
     cmd_args = ' -A %s --allBands=A --outfile=%s --calc="%s"' % (infile, outfile, expression)
     cmd = [BASIC_CMD_WITHOUT_TYPE + other_args + cmd_args]
     func.run_cmd(cmd, shell=True)
@@ -266,60 +307,81 @@ def cal_vi(img_space: S2BandImgSpace, vi_list, outdir, outfile_prefix, outfile_s
 SCALE_FACTOR = 10000
 
 
+def _finalize_vi_arr(val, valid_mask, min_val=-1.0, max_val=1.0, scale_factor=SCALE_FACTOR,
+                     nodata=const.Int16_NoData):
+    in_range = valid_mask & np.isfinite(val) & (val >= min_val) & (val <= max_val)
+    out = np.full(val.shape, nodata, dtype=np.int16)
+    out[in_range] = np.rint(val[in_range] * scale_factor).astype(np.int16)
+    return out
+
+
 def cal_swsw_by_arr(info: ImgBasicInfo, swir1, swir2, outfile, with_overwrite=False):
     if not with_overwrite and file_util.exists(outfile):
         logger.warning(f"outfile exist: {outfile}, skip")
         return
-    A = swir1
-    B = swir2
-    numerator = A.astype(np.float64) - B.astype(np.float64)
-    denominator = A.astype(np.float64) + B.astype(np.float64)
-    arr = np.divide(numerator, denominator, out=np.zeros_like(numerator), where=denominator != 0) * SCALE_FACTOR
-    gdal_func.writeArr2TifWithInfo(info, outfile, arr, gdal_dtype=gdal.GDT_Int16)
+    valid = (swir1 != info.nodata) & (swir2 != info.nodata)
+    A = swir1.astype(np.float64)
+    B = swir2.astype(np.float64)
+    numerator = A - B
+    denominator = A + B
+    val = np.divide(numerator, denominator, out=np.full_like(numerator, np.nan), where=valid & (denominator != 0))
+    arr = _finalize_vi_arr(val, valid)
+    gdal_func.writeArr2TifWithInfo(info, outfile, arr, gdal_dtype=gdal.GDT_Int16, nodata=const.Int16_NoData)
 
 
 def cal_ndvi_by_arr(info: ImgBasicInfo, red, nir, outfile, with_overwrite=False):
     if not with_overwrite and file_util.exists(outfile):
         logger.warning(f"outfile exist: {outfile}, skip")
         return
-    A = red
-    B = nir
-    numerator = B.astype(np.float64) - A.astype(np.float64)
-    denominator = B.astype(np.float64) + A.astype(np.float64)
-    arr = np.divide(numerator, denominator, out=np.zeros_like(numerator), where=denominator != 0) * SCALE_FACTOR
-    gdal_func.writeArr2TifWithInfo(info, outfile, arr, gdal_dtype=gdal.GDT_Int16)
+    valid = (red != info.nodata) & (nir != info.nodata)
+    A = red.astype(np.float64)
+    B = nir.astype(np.float64)
+    numerator = B - A
+    denominator = B + A
+    val = np.divide(numerator, denominator, out=np.full_like(numerator, np.nan), where=valid & (denominator != 0))
+    arr = _finalize_vi_arr(val, valid)
+    gdal_func.writeArr2TifWithInfo(info, outfile, arr, gdal_dtype=gdal.GDT_Int16, nodata=const.Int16_NoData)
 
 
 def cal_evi_by_arr(info: ImgBasicInfo, blue, red, nir, outfile, with_overwrite=False):
     if not with_overwrite and file_util.exists(outfile):
         logger.warning(f"outfile exist: {outfile}, skip")
         return
-    A = blue.astype(np.float64)
-    B = red.astype(np.float64)
-    C = nir.astype(np.float64)
-    arr = 2.5 * (C - B) / (C + 6 * B - 7.5 * A + 1) * SCALE_FACTOR
-    gdal_func.writeArr2TifWithInfo(info, outfile, arr, gdal_dtype=gdal.GDT_Int16)
+    valid = (blue != info.nodata) & (red != info.nodata) & (nir != info.nodata)
+    A = blue.astype(np.float64) * 0.0001
+    B = red.astype(np.float64) * 0.0001
+    C = nir.astype(np.float64) * 0.0001
+    numerator = 2.5 * (C - B)
+    denominator = C + 6.0 * B - 7.5 * A + 1.0
+    val = np.divide(numerator, denominator, out=np.full_like(numerator, np.nan), where=valid & (denominator != 0))
+    arr = _finalize_vi_arr(val, valid)
+    gdal_func.writeArr2TifWithInfo(info, outfile, arr, gdal_dtype=gdal.GDT_Int16, nodata=const.Int16_NoData)
 
 
 def cal_ndwi_by_arr(info: ImgBasicInfo, nir, swir1, outfile, with_overwrite=False):
     if not with_overwrite and file_util.exists(outfile):
         logger.warning(f"outfile exist: {outfile}, skip")
         return
-    A = nir
-    B = swir1
-    numerator = A.astype(np.float64) - B.astype(np.float64)
-    denominator = A.astype(np.float64) + B.astype(np.float64)
-    arr = np.divide(numerator, denominator, out=np.zeros_like(numerator), where=denominator != 0) * SCALE_FACTOR
-    gdal_func.writeArr2TifWithInfo(info, outfile, arr, gdal_dtype=gdal.GDT_Int16)
+    valid = (nir != info.nodata) & (swir1 != info.nodata)
+    A = nir.astype(np.float64)
+    B = swir1.astype(np.float64)
+    numerator = A - B
+    denominator = A + B
+    val = np.divide(numerator, denominator, out=np.full_like(numerator, np.nan), where=valid & (denominator != 0))
+    arr = _finalize_vi_arr(val, valid)
+    gdal_func.writeArr2TifWithInfo(info, outfile, arr, gdal_dtype=gdal.GDT_Int16, nodata=const.Int16_NoData)
 
 
 def cal_nirv_by_arr(info: ImgBasicInfo, red, nir, outfile, with_overwrite=False):
     if not with_overwrite and file_util.exists(outfile):
         logger.warning(f"outfile exist: {outfile}, skip")
         return
-    A = red
-    B = nir
-    numerator = B.astype(np.float64) - A.astype(np.float64)
-    denominator = B.astype(np.float64) + A.astype(np.float64)
-    arr = np.divide(numerator, denominator, out=np.zeros_like(numerator), where=denominator != 0) * SCALE_FACTOR
-    gdal_func.writeArr2TifWithInfo(info, outfile, arr, gdal_dtype=gdal.GDT_Int16)
+    valid = (red != info.nodata) & (nir != info.nodata)
+    A = red.astype(np.float64)
+    B = nir.astype(np.float64)
+    numerator = B - A
+    denominator = B + A
+    ndvi = np.divide(numerator, denominator, out=np.full_like(numerator, np.nan), where=valid & (denominator != 0))
+    val = ndvi * (B * 0.0001)
+    arr = _finalize_vi_arr(val, valid)
+    gdal_func.writeArr2TifWithInfo(info, outfile, arr, gdal_dtype=gdal.GDT_Int16, nodata=const.Int16_NoData)
