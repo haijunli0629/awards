@@ -54,7 +54,7 @@ def do(safe_dir, with_overwrite=False):
     # ---------------------------- 2. jp2 to tif for save purpose
     logger.info("SCL 20m jp2 to tif...")
     scl_tif = "{0}/{1}_SCL_{2}.tif".format(r20m_outdir, prefix, R20M)
-    gdal_func.convert_to_tif(scl, scl_tif)
+    gdal_func.convert_to_tif(scl, scl_tif, with_overwrite=with_overwrite)
 
     # ----------- 3. resample to 10m
     logger.info("resample scl cloud mask from r20m to r10m...")

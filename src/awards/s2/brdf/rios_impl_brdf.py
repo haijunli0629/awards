@@ -15,6 +15,7 @@ from rios import applier
 from awards.common import const
 from awards.s2.brdf import brdf_correct, c_factor
 from awards.s2.brdf.c_factor import ANGLE_SCALE, SR_SCALE
+from awards.util import file_util
 
 logger = logging.getLogger(__name__)
 
@@ -28,7 +29,7 @@ def _cal_average(info, inputs, outputs):
     for img in inputs.imgs[1:]:
         tot = tot + img
     avg = tot / len(inputs.imgs)
-    outputs.avg = avg.astype(img.dtype)
+    outputs.avg = np.rint(avg).astype(inputs.imgs[0].dtype)
 
 
 def average(input_files, output_file, x_window_size=None, y_window_size=None):
@@ -94,25 +95,28 @@ def _cal_nbar(info, inputs, outputs, other_args):
     band = other_args.band
     nodata = other_args.nodata
 
-    arr_3d_in_int = inputs.infile.astype(np.int32)
-    arr_in_int = arr_3d_in_int[0]
-    arr_mask = np.ma.masked_not_equal(arr_in_int, nodata).mask
+    arr_in_int = inputs.infile[0].astype(np.int32)
+    arr_mask = (arr_in_int != nodata).astype(np.uint8)
     arr_in = arr_in_int / SR_SCALE
-    arr_sza = inputs.sza_file / ANGLE_SCALE
-    arr_saa = inputs.saa_file / ANGLE_SCALE
-    arr_vza = inputs.vza_file / ANGLE_SCALE
-    arr_vaa = inputs.vaa_file / ANGLE_SCALE
+    arr_sza = inputs.sza_file[0] / ANGLE_SCALE
+    arr_saa = inputs.saa_file[0] / ANGLE_SCALE
+    arr_vza = inputs.vza_file[0] / ANGLE_SCALE
+    arr_vaa = inputs.vaa_file[0] / ANGLE_SCALE
     brdf_param = c_factor.BRDF_PARAMS[band]
 
-    arr_nbar = brdf_correct.core_calculation(brdf_param, arr_in, arr_sza, arr_saa, arr_vza, arr_vaa, arr_mask)
-    # we don't limit the range in 0-10000, which should depend on user's choice
-    # arr_nbar[arr_nbar > SR_SCALE] = SR_SCALE
-    outputs.nbar = arr_nbar
+    arr_nbar = brdf_correct.core_calculation(brdf_param, arr_in, arr_sza, arr_saa, arr_vza, arr_vaa, arr_mask,
+                                             nodata=const.Int16_NoData)
+    # RIOS expects 3D (nbands, rows, cols)
+    outputs.nbar = np.expand_dims(arr_nbar, axis=0)
 
 
 def nbar(infile, band, sza_file, saa_file, vza_file, vaa_file,
          outfile, nodata=const.Zero,
-         x_window_size=None, y_window_size=None):
+         x_window_size=None, y_window_size=None, with_overwrite=False):
+    if not with_overwrite and file_util.exists(outfile):
+        logger.warning("the target outfile exists, skip. file: %s" % outfile)
+        return
+    file_util.mkdir_for_file(outfile)
 
     infiles = applier.FilenameAssociations()
     # names of input images from command line

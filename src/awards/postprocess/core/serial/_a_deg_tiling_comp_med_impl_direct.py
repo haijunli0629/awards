@@ -52,19 +52,24 @@ def get_band_doy_files(sat: Satellite, base_indir, base_outdir, deg_tile: str, u
     doy_files = []
     qa_files = []
 
+    if not utm_tiles:
+        logger.warning(f"no utm_tiles provided for deg_tile: {deg_tile}, skip.")
+        return True, band_files, doy_files, qa_files, None, None, None, None, None
+
     # ---------- check if out_deg_file all exist
     tile = utm_tiles[0]
     subpath = comp_img_util.build_path(sensor="", year="", tile=tile)
-    # s2: ~/data/sentinel-2/chn/2019.med.nir.comp.fill.geo.deg/part-01/N31E104/1m.10m
-    # HLS: ~/data/HLS.out/C30/2021/22/K/F/V/CF_1_Week/HLS.C30.T22KFV.CF_1_Week.2021.16.Red.tif
     indir = f"{base_indir}/{subpath}/{comp_rule}"
-    # 51TYN.CF_1_Month.10m.2019.04.B02.tif
-    base_with_nth = f"{base_prefix}.T{tile}.{comp_rule}.{year}.{nth:02d}"
+    if sat == Satellite.HLS:
+        base_with_nth = f"{base_prefix}.T{tile}.{comp_rule}.{year}.{nth:02d}"
+        basename = f"{base_prefix}.{deg_tile}"
+    else:
+        base_with_nth = f"{tile}.{comp_rule}.10m.{year}.{nth:02d}"
+        basename = f"{deg_tile}"
     band_file = f"{indir}/{base_with_nth}.{band}.tif"
 
     filename = file_util.get_filename_in_path(band_file)
     suffix, interval_str, meta_suffix = comp_img_util.parse_comp_interval_suffix(filename)
-    basename = f"{base_prefix}.{deg_tile}"
     outfile, meta_idx, meta_doy, meta_granule, meta_qa = CompImgUtil._gen_related_filepaths(outdir, basename, suffix,
                                                                                             with_individual_meta,
                                                                                             with_qa=True)
@@ -76,21 +81,12 @@ def get_band_doy_files(sat: Satellite, base_indir, base_outdir, deg_tile: str, u
 
     for tile in utm_tiles:
         subpath = comp_img_util.build_path(sensor="", year="", tile=tile)
-        # s2: ~/data/sentinel-2/chn/2019.med.nir.comp.fill.geo.deg/part-01/N31E104/1m.10m
-        # HLS: ~/data/HLS.out/C30/2021/22/K/F/V/CF_1_Week/HLS.C30.T22KFV.CF_1_Week.2021.16.Red.tif
         indir = f"{base_indir}/{subpath}/{comp_rule}"
-        # 51TYN.CF_1_Month.10m.2019.04.B02.tif
-        base_with_nth = f"{base_prefix}.T{tile}.{comp_rule}.{year}.{nth:02d}"
+        if sat == Satellite.HLS:
+            base_with_nth = f"{base_prefix}.T{tile}.{comp_rule}.{year}.{nth:02d}"
+        else:
+            base_with_nth = f"{tile}.{comp_rule}.10m.{year}.{nth:02d}"
         band_file = f"{indir}/{base_with_nth}.{band}.tif"
-
-        # filename = file_util.get_filename_in_path(band_file)
-        # suffix, interval_str, meta_suffix = comp_img_util.parse_comp_interval_suffix(filename)
-        # outfile, meta_idx, meta_doy, meta_granule = CompImgUtil._gen_related_filepaths(outdir, base_prefix, suffix,
-        #                                                                               with_individual_meta)
-        # if not with_overwrite and file_util.exists(meta_granule) and file_util.exists(meta_idx) \
-        #         and file_util.exists(meta_doy) and file_util.exists(outfile):
-        #     logger.warning(f"all meta file found, skip this comp_suffix: {meta_suffix}, outfile: {outfile}")
-        #     continue
 
         if with_individual_meta:
             doy_file = f"{indir}/{base_with_nth}.{const.STR_META_DOY}-{band}.tif"
@@ -99,9 +95,16 @@ def get_band_doy_files(sat: Satellite, base_indir, base_outdir, deg_tile: str, u
             doy_file = f"{indir}/{base_with_nth}.{const.STR_META_DOY}.tif"
             qa_file = f"{indir}/{base_with_nth}.{const.STR_META_QA}.tif"
 
+        if not file_util.exists(band_file) or not file_util.exists(doy_file) or not file_util.exists(qa_file):
+            logger.warning(f"missing input file(s) for tile ({tile}), skip: {band_file}")
+            continue
+
         band_files.append(band_file)  # current band
         doy_files.append(doy_file)
         qa_files.append(qa_file)
+    if len(band_files) == 0:
+        logger.warning(f"no existing input files found for deg_tile ({deg_tile}), band ({band}), nth ({nth}), skip.")
+        is_skip = True
     return is_skip, band_files, doy_files, qa_files, outfile, meta_idx, meta_doy, meta_qa, meta_granule
 
 
@@ -112,7 +115,7 @@ def do(sat: Satellite, base_indir, base_outdir, deg_tile: str, deg_tile_shp, utm
     comp_range = range(1, comp_cnt + 1)
     if nth_of_frequencies is not None:
         for num in nth_of_frequencies:
-            if num > comp_cnt:
+            if num <= 0 or num > comp_cnt:
                 raise ValueError("the number [%s] in nth_of_frequencies [%s] should be less than composite_cnt [%s] "
                                  "and greater than 0 when using composite rule [%s]" %
                                  (num, nth_of_frequencies, comp_cnt, composite.rule))
@@ -355,8 +358,7 @@ def _comp_batch(deg_img_space: DegTilingImgSpace, doy_img_space: ImgSpace, qa_im
         res_comp_idx_tup_list.append((idx.idx, xoff, yoff, tmp_comp_idx_2d))
 
         # restore qa
-        qa_info = qa_img_space.info
-        restored_comp_qa = rf_util.restore_pred(ini_rows, tmp_comp_qa, arr_input_idx, qa_info.nodata, qa_info.dtype)
+        restored_comp_qa = rf_util.restore_pred(ini_rows, tmp_comp_qa, arr_input_idx, const.UInt8_NoData, np.uint8)
         tmp_comp_qa_2d = np.reshape(restored_comp_qa, (ysize, xsize))
         res_comp_qa_tup_list.append((idx.idx, xoff, yoff, tmp_comp_qa_2d))
 
@@ -388,6 +390,8 @@ def do_parallel(sat, year, csv_file, base_indir, base_outdir, comp_rule, deg_til
         comp_freq = CompositeFrequency(comp_rule)  # CF_1_Week
     else:
         raise ValueError(f"unknown sat: {sat}")
+    if nodata is None:
+        nodata = [const.HLS_NO_DATA] if sat == Satellite.HLS else [const.Zero]
     composite = MedianComposite(comp_freq, invalid_data=nodata)
     do(sat, base_indir, base_outdir, deg_tile, deg_tile_shp, utm_tiles, band_list, year,
        composite, resolution, with_overwrite, batch_size_in_height, batch_size_in_width, nth_of_frequencies, with_individual_meta)

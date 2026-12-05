@@ -10,7 +10,7 @@
 import logging
 
 from awards.common.const import Satellite
-from awards.composite.core.mpi import _mpi_band_basic_comp_single
+from awards.composite.core.mpi import _mpi_band_basic_comp_single, _mpi_band_meta_comp_single
 from awards.composite.core.strategy import MetaComposite, NthMaxComposite, NthMinComposite
 from awards.util import comp_util
 
@@ -50,17 +50,18 @@ def do_nth_max_vi(sat: Satellite,
             logger.warning(f"band ({band}) equals vi ({vi}), it should be precessed already, skip.")
             continue
 
-        _mpi_band_basic_comp_single.process_single_band(sat=Satellite.S2,
-                                                        granule_dirs=granule_dirs,
-                                                        infiles=infiles,
-                                                        out_prefix=out_prefix,
-                                                        out_bandname=band,
-                                                        composite=meta_composite,
-                                                        outdir=outdir,
-                                                        batch_size_in_height=batch_size_in_height,
-                                                        batch_size_in_width=batch_size_in_width,
-                                                        with_overwrite=with_overwrite,
-                                                        with_invalid=with_invalid)
+        _mpi_band_meta_comp_single.process_single_band(sat=sat,
+                                                       granule_dirs=granule_dirs,
+                                                       infiles=infiles,
+                                                       in_suffix=band,
+                                                       outdir=outdir,
+                                                       out_prefix=out_prefix,
+                                                       out_bandname=band,
+                                                       composite=meta_composite,
+                                                       batch_size_in_height=batch_size_in_height,
+                                                       batch_size_in_width=batch_size_in_width,
+                                                       with_overwrite=with_overwrite,
+                                                       with_invalid=with_invalid)
 
 
 def do_nth_min_vi(sat: Satellite, granule_dirs,
@@ -95,14 +96,15 @@ def do_nth_min_vi(sat: Satellite, granule_dirs,
             logger.warning(f"band ({band}) equals vi ({vi}), it should be precessed already, skip.")
             continue
 
-        _mpi_band_basic_comp_single.process_single_band(sat=Satellite.S2,
-                                                        granule_dirs=granule_dirs,
-                                                        infiles=infiles,
-                                                        out_prefix=out_prefix,
-                                                        out_bandname=band,
-                                                        composite=meta_composite,
-                                                        outdir=outdir,
-                                                        batch_size_in_height=batch_size_in_height,
-                                                        batch_size_in_width=batch_size_in_width,
-                                                        with_overwrite=with_overwrite,
-                                                        with_invalid=with_invalid)
+        _mpi_band_meta_comp_single.process_single_band(sat=sat,
+                                                       granule_dirs=granule_dirs,
+                                                       infiles=infiles,
+                                                       in_suffix=band,
+                                                       outdir=outdir,
+                                                       out_prefix=out_prefix,
+                                                       out_bandname=band,
+                                                       composite=meta_composite,
+                                                       batch_size_in_height=batch_size_in_height,
+                                                       batch_size_in_width=batch_size_in_width,
+                                                       with_overwrite=with_overwrite,
+                                                       with_invalid=with_invalid)

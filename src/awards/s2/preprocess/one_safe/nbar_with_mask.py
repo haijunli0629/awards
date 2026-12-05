@@ -20,7 +20,7 @@ from awards.basic_process import band_math_range, validate_tiff
 from awards.common import const
 from awards.common.const import R10M
 from awards.s2.preprocess.core import apply_mask
-from awards.util import file_util
+from awards.util import args_util, file_util
 from awards.util.rs_file_util import S2SafeDirUtil
 
 logger = logging.getLogger(__name__)
@@ -115,7 +115,8 @@ def do(safe_dir, with_overwrite=False, with_range_limit=True):
                 shutil.copyfile(infile, tmp_valid_file)
 
             logger.info("nbar_with_mask, apply msk (%s)..." % band)
-            apply_mask.do(tmp_valid_file, final_cld_msk, outfile, dtype=const.Int16, nodata=const.Int16_NoData)
+            apply_mask.do(tmp_valid_file, final_cld_msk, outfile, dtype=const.Int16, nodata=const.Int16_NoData,
+                          with_overwrite=with_overwrite)
             os.chmod(outfile, 0o644)
 
     flag_file = file_util.touch_newest_flag(safe_dir, const.SUFFIX_NBAR_MASKED_SUCCESS)
@@ -128,15 +129,17 @@ def main():
                         "--indir",
                         required=True,
                         help="input dir of SAFE directory")
+    args_util.add_arg_for_overwrite(parser)
 
     args = parser.parse_args()
     logger.info("Usage: %s" % (" ".join([x for x in sys.argv])))
     logger.debug("Args: %s" % vars(args))
 
     indir = args.indir
+    with_overwrite = args.with_overwrite
 
     logger.debug("nbar_with_mask, indir: %s" % (indir))
-    do(indir)
+    do(indir, with_overwrite=with_overwrite)
 
 
 if __name__ == '__main__':

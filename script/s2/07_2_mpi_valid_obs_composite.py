@@ -143,4 +143,4 @@ if __name__ == '__main__':
         logger.info(f"{rank}/{rank_size}, exit...")
     except Exception as e:
         logger.exception(e)
-        sys.exit(-1)
+        comm.Abort(1)

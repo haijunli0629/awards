@@ -46,7 +46,8 @@ def do(sat: Satellite, year, granule_dirs, infiles, in_suffix,
                                              batch_size_in_width=batch_size_in_width,
                                              with_overwrite=with_overwrite,
                                              is_first_band=True,
-                                             with_skip_no_files_comp=with_skip_no_files_comp)
+                                             with_skip_no_files_comp=with_skip_no_files_comp,
+                                             with_individual_meta=False)
 
     # retrieve band values according to the meta idx
     meta_composite = MetaComposite(comp_freq, invalid_data=nodata_list)

@@ -19,7 +19,7 @@ mkdir -p $outdir
 
 clz="corn"
 
-conf="../../config/${clz}.met_dem.13-30.ini"
+conf="${cur_dir}/../../config/${clz}.met_dem.13-30.ini"
 
 in_csv="${outdir}/${tile}.p${pos_pct}.n${neg_pct}.${clz}.csv"
 

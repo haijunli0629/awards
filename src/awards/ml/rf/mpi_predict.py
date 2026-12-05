@@ -48,6 +48,11 @@ def do(rf_img_space: RfMetMultiDirImgSpace, in_model, out_tif, conf,
        is_chunk_mode=IS_CHUNK_MODE, memory_limit_mb=MEMORY_LIMIT_MB,
        batch_size_in_height=None, batch_size_in_width=None, with_prob=False, prob_out_tif=None,
        with_prob_se=False, prob_se_out_tif=None, with_overwrite=False, tgt_class_code=1, n_jobs=-1):
+    if with_prob and prob_out_tif is None:
+        raise ValueError("with_prob is True but prob_out_tif is None")
+    if with_prob_se and prob_se_out_tif is None:
+        raise ValueError("with_prob_se is True but prob_se_out_tif is None")
+
     if not with_overwrite:
         all_exist = file_util.exists(out_tif)
         if with_prob:
@@ -129,6 +134,12 @@ def pred_with_chunk(df_input: pd.DataFrame, feat_cols,
     feat_cols = list(feat_cols)
     arr_input_idx = df_input_ini.index
     x_input = df_input_ini[feat_cols]
+    if len(x_input) == 0:
+        y_pred = np.full((ini_rows,), const.UInt8_NoData, dtype=np.uint8)
+        y_prob = np.full((ini_rows,), const.UInt8_NoData, dtype=np.uint8) if with_prob else None
+        y_prob_se = np.full((ini_rows,), const.UInt8_NoData, dtype=np.uint8) if with_prob_se else None
+        return y_pred, y_prob, y_prob_se
+
     y_pred = None
     y_prob = None
     y_prob_se = None
@@ -206,7 +217,8 @@ def pred_with_chunk(df_input: pd.DataFrame, feat_cols,
     # when all non-DEM input features are NoData, preserve UInt8_NoData (255) on pred/prob/prob_se
     check_cols = [c for c in x_input.columns if c not in ("dem10", "aspect10", "slope10")]
     if len(check_cols) > 0:
-        all_nodata_mask = (x_input[check_cols].to_numpy() == const.Int16_NoData).all(axis=1)
+        nodata_sentinel = fill_nan_value if fill_nan_value is not None else const.Int16_NoData
+        all_nodata_mask = (x_input[check_cols].to_numpy() == nodata_sentinel).all(axis=1)
         nan_pos = arr_input_idx[all_nodata_mask]
         y_pred[nan_pos] = const.UInt8_NoData
         if y_prob is not None:

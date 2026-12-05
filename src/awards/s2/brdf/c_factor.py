@@ -179,13 +179,30 @@ def simple_bilinear_interp2d_as_int(arr_2d, tgt_width, tgt_height):
 
 
 def nearest_interp2d_as_int(arr_2d, tgt_width, tgt_height):
-    width, height = arr_2d.shape
-    fac_width = tgt_width / width
-    fac_height = tgt_height / height
-    arr_intp = scipy.ndimage.zoom(arr_2d, zoom=[fac_width, fac_height], order=0)    # order=0, nearest
-    arr_intp[np.isnan(arr_intp)] = -999  # replace nan before converting to int
-    res = (arr_intp * ANGLE_SCALE).round().astype(int)
-    res[res < 0] = 0  # replace -999 (nan) to 0
+    arr_2d = np.asarray(arr_2d, dtype=np.float64)
+    n_rows, n_cols = arr_2d.shape
+    finite_mask = np.isfinite(arr_2d)
+    if not np.any(finite_mask):
+        return np.zeros((tgt_height, tgt_width), dtype=np.int32)
+    if not np.all(finite_mask):
+        _, nearest_idx = scipy.ndimage.distance_transform_edt(~finite_mask, return_indices=True)
+        arr_filled = arr_2d[nearest_idx[0], nearest_idx[1]]
+    else:
+        arr_filled = arr_2d
+
+    if n_rows == S2MetaUtil.CNT_5KM_ANGLE and n_cols == S2MetaUtil.CNT_5KM_ANGLE:
+        tile_span_in_grid = 109800.0 / 5000.0  # 21.96
+        y_tgt = (np.arange(tgt_height, dtype=np.float64) + 0.5) * (tile_span_in_grid / tgt_height)
+        x_tgt = (np.arange(tgt_width, dtype=np.float64) + 0.5) * (tile_span_in_grid / tgt_width)
+    else:
+        y_tgt = np.linspace(0.0, n_rows - 1.0, tgt_height)
+        x_tgt = np.linspace(0.0, n_cols - 1.0, tgt_width)
+
+    yi = np.clip(np.rint(y_tgt).astype(np.intp), 0, n_rows - 1)
+    xi = np.clip(np.rint(x_tgt).astype(np.intp), 0, n_cols - 1)
+    arr_intp = arr_filled[np.ix_(yi, xi)]
+    res = np.rint(arr_intp * ANGLE_SCALE).astype(np.int32)
+    res[res < 0] = 0
     return res
 
 
@@ -193,6 +210,8 @@ def _interp2d_scalar_grid(arr_2d, tgt_width, tgt_height):
     """Interpolate a 2D 5 km angle grid over its full extent onto exact pixel centers."""
     arr_2d = np.asarray(arr_2d, dtype=np.float64)
     n_rows, n_cols = arr_2d.shape
+    if n_rows < 2 or n_cols < 2:
+        return None
     df = pd.DataFrame(data=arr_2d)
     valid_cnt_series = df.count(axis=1)
     idx_valid_cnt_first = valid_cnt_series.replace([0, 1], np.nan).first_valid_index()
@@ -200,36 +219,41 @@ def _interp2d_scalar_grid(arr_2d, tgt_width, tgt_height):
     if idx_valid_cnt_first is None or idx_valid_cnt_last is None:
         return None
 
-    df_intp_row = df.copy().iloc[idx_valid_cnt_first:idx_valid_cnt_last + 1]
-    for idx, row in df_intp_row.iterrows():
-        first = int(row.first_valid_index())
-        last = int(row.last_valid_index())
-        x = np.arange(first, last + 1)
-        y = df.iloc[idx, first:last + 1].values
+    df_intp_row = df.copy()
+    col_grid = np.arange(0, n_cols, dtype=np.float64)
+    for idx in range(int(idx_valid_cnt_first), int(idx_valid_cnt_last) + 1):
+        row_vals = arr_2d[idx]
+        valid_mask = np.isfinite(row_vals)
+        if np.sum(valid_mask) < 2:
+            continue
+        x = col_grid[valid_mask]
+        y = row_vals[valid_mask]
         f = interpolate.interp1d(x, y, fill_value='extrapolate')
-        df_intp_row.loc[idx] = f(np.arange(0, n_cols))
-    for idx, row in df.iterrows():
-        if idx not in df_intp_row.index:
-            df_intp_row.loc[idx] = row
-    df_intp_row = df_intp_row.sort_index()
+        df_intp_row.iloc[idx] = f(col_grid)
 
     df_intp_row_col = df_intp_row.copy()
+    row_grid = np.arange(0, n_rows, dtype=np.float64)
     for i, col in enumerate(df_intp_row):
-        column = df_intp_row[col]
-        first = int(column.first_valid_index())
-        last = int(column.last_valid_index())
-        if first == last:
-            df_intp_row_col[col] = column[first]
+        col_vals = df_intp_row.iloc[:, i].to_numpy(dtype=np.float64)
+        valid_mask = np.isfinite(col_vals)
+        n_valid = int(np.sum(valid_mask))
+        if n_valid == 0:
+            return None
+        if n_valid == 1:
+            df_intp_row_col[col] = col_vals[valid_mask][0]
         else:
-            x = np.arange(first, last + 1)
-            y = df_intp_row.iloc[first:last + 1, i].values
+            x = row_grid[valid_mask]
+            y = col_vals[valid_mask]
             f = interpolate.interp1d(x, y, fill_value='extrapolate')
-            df_intp_row_col[col] = f(np.arange(0, n_rows))
+            df_intp_row_col[col] = f(row_grid)
+
+    z = df_intp_row_col.to_numpy(dtype=np.float64)
+    if not np.all(np.isfinite(z)):
+        return None
 
     # Preserve the full 23x23 (0..110 km) grid instead of truncating index 22 and stretching 0..105 km across 109.8 km
     row_coords = np.arange(n_rows, dtype=np.float64)
     col_coords = np.arange(n_cols, dtype=np.float64)
-    z = df_intp_row_col.to_numpy()
     kx = min(3, n_rows - 1)
     ky = min(3, n_cols - 1)
     f = interpolate.RectBivariateSpline(row_coords, col_coords, z, kx=kx, ky=ky)

@@ -10,7 +10,7 @@
 import logging
 
 from awards.composite.core.strategy import NthMaxComposite, NthMinComposite
-from awards.composite.s2.basic import mpi_band_basic_comp
+from awards.composite.s2 import mpi_band_basic_comp
 from awards.util import comp_util
 
 logger = logging.getLogger(__name__)
@@ -39,7 +39,7 @@ def do_nth_max(indir, resolution, band_list, nodata_list, frequency, outdir, nth
                                                 with_overwrite=with_overwrite,
                                                 is_first_band=is_first_band,
                                                 with_simple_out_band=with_simple_out_band,
-                                                with_individual_meta=False)
+                                                with_individual_meta=True)
 
 
 def do_nth_min(indir, resolution, band_list, nodata_list, frequency, outdir, nth_of_frequencies,
@@ -64,4 +64,4 @@ def do_nth_min(indir, resolution, band_list, nodata_list, frequency, outdir, nth
                                                 with_overwrite=with_overwrite,
                                                 is_first_band=is_first_band,
                                                 with_simple_out_band=with_simple_out_band,
-                                                with_individual_meta=False)
+                                                with_individual_meta=True)

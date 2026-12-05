@@ -50,6 +50,9 @@ def run_batch(dirs, with_overwrite=False, with_delete=False):
 
 def do_parallel(dirs, with_overwrite=False, with_delete=False):
     total_cnt = len(dirs)  # number of batches
+    if total_cnt == 0:
+        logger.warning("no SAFE directories found, skip.")
+        return
     batch_idx_in_rank = mpi_util.cal_batch_idx_in_rank(total_cnt, rank_size, rank, with_round_robin=True)
     cur_dirs = np.array(dirs)[batch_idx_in_rank]
     run_batch(cur_dirs, with_overwrite, with_delete)
@@ -96,4 +99,4 @@ if __name__ == '__main__':
         logger.info("done, running_time: %s" % (datetime.now() - begin_time))
     except Exception as e:
         logger.exception(e)
-        sys.exit(-1)
+        comm.Abort(1)

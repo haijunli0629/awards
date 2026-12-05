@@ -41,6 +41,7 @@ def main():
                         help="input file")
     parser.add_argument("-r",
                         "--resolution",
+                        type=float,
                         required=True,
                         help="resampling resolution (nearest method)")
     parser.add_argument("-shp",

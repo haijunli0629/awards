@@ -60,11 +60,6 @@ def get_band_doy_files(sat: Satellite, band_list, utm_tiles, base_indir, comp_ru
     comp_img_util = CompImgUtil(sat)
     # -----------------------------------find all candidate for all bands
     for band in band_list:
-        sr = band.split('_')[1]
-
-        # TMP_CODE
-        # if sr in const.S2_SR_LIST_20m:
-        #    band = f"{band}.20m"
         band_files_in_tile = []
         for tile in utm_tiles:
             subpath = comp_img_util.build_path(sensor="", year="", tile=tile)
@@ -77,7 +72,7 @@ def get_band_doy_files(sat: Satellite, band_list, utm_tiles, base_indir, comp_ru
                 continue
             # list files by band name, containing time-series images
             # 51TYN.CF_1_Month.10m.2019.04.B02.tif
-            band_suffix = "%s.tif" % band
+            band_suffix = ".%s.tif" % band
             band_files = file_util.list_files(indir, band_suffix, recursive=False)
             cnt_band = len(band_files)
             if cnt_band == 0:
@@ -168,21 +163,36 @@ def get_interval_doy_dict(sat: Satellite, doy_dict, outdir, deg_tile, deg_tile_s
             # additional tag values used to determine different messages in the same rank
             add_tag = mpi_util.gen_int_from_text("doy_img_space")
             if rank == ROOT:
-                logger.info(f"do_tiling_with_meta_output, clip band_files by shp: {deg_tile_shp}")
-                tmp_clipped_doys = []
-                for doy_file in doy_files:
-                    logger.debug("do_tiling_with_meta_output, clip doy_file (%s) by shp..." % doy_file)
-                    tmp_clipped_outfile = "%s/%s" % (tmp_dirname, os.path.basename(doy_file))
-                    if tmp_clipped_outfile in tmp_clipped_doys:  # skip duplicated doys for some different bands
-                        continue
-                    clip_by_shp.do(doy_file, deg_tile_shp, tmp_clipped_outfile)
-                    tmp_clipped_doys.append(tmp_clipped_outfile)
-                # image space for doy metadata
-                doy_img_space = ImgSpace(sat, tmp_clipped_doys)
+                exp = False
+                exp_msg = None
+                try:
+                    logger.info(f"do_tiling_with_meta_output, clip band_files by shp: {deg_tile_shp}")
+                    tmp_clipped_doys = []
+                    for doy_file in doy_files:
+                        logger.debug("do_tiling_with_meta_output, clip doy_file (%s) by shp..." % doy_file)
+                        tmp_clipped_outfile = "%s/%s" % (tmp_dirname, os.path.basename(doy_file))
+                        if tmp_clipped_outfile in tmp_clipped_doys:  # skip duplicated doys for some different bands
+                            continue
+                        clip_by_shp.do(doy_file, deg_tile_shp, tmp_clipped_outfile)
+                        tmp_clipped_doys.append(tmp_clipped_outfile)
+                    # image space for doy metadata
+                    doy_img_space = ImgSpace(sat, tmp_clipped_doys)
+                except Exception as e:
+                    logger.exception(e)
+                    exp = True
+                    exp_msg = e
+            else:
+                exp = None
+                exp_msg = None
+            exp = comm.bcast(exp, root=ROOT)
+            exp_msg = comm.bcast(exp_msg, root=ROOT)
+            if exp:
+                raise exp_msg
+
+            if rank == ROOT:
                 # send to other processes
                 for i_rank in range(1, rank_size):
                     logger.debug(f"rank {rank}/{rank_size}, clip finished, send doy_img_space to rank {i_rank}")
-                    # COMM.send(df_dict, dest=i)
                     req = comm.isend(doy_img_space, dest=i_rank, tag=i_rank + add_tag)  # nonblocking send
                     req.wait()
             else:
@@ -243,6 +253,8 @@ def _filter_bands_doys(tmp_band_files, tmp_doy_files, sat: Satellite, base_outdi
 
 def do(sat: Satellite, base_indir, base_outdir, deg_tile: str, deg_tile_shp, utm_tiles, band_list, vi=None,
        freq_sub_dirname=None, with_overwrite=False, batch_size_in_height=None, batch_size_in_width=None):
+    if vi is None:
+        raise ValueError("vi band must be specified for VI-based degree tiling")
     deg_tile = deg_tile.upper()
     # ----------------------------------- find all candidate for all bands and doy
     logger.info("find all candidate for all bands and doy")
@@ -291,7 +303,8 @@ def do(sat: Satellite, base_indir, base_outdir, deg_tile: str, deg_tile_shp, utm
     else:
         raise ValueError(f"unknown sat: {sat}")
 
-    composite = MedianComposite(comp_freq, invalid_data=[info.nodata])
+    invalid_data = [info.nodata] if info.nodata is not None else []
+    composite = MedianComposite(comp_freq, invalid_data=invalid_data)
 
     # ----------------------------------- read doy files only once into memory
     logger.info("read all doy files")
@@ -336,7 +349,7 @@ def do(sat: Satellite, base_indir, base_outdir, deg_tile: str, deg_tile_shp, utm
     logger.info("do_tiling_with_meta_idx starting...")
     i = 0
     cnt = len(band_dict) - len(suffix_vi_set)
-    composite = MetaComposite(comp_freq, invalid_data=[info.nodata])
+    composite = MetaComposite(comp_freq, invalid_data=invalid_data)
     for key, value in band_dict.items():
         # CF_1_Month.10m.2019.04.B02.tif
         suffix = key
@@ -373,35 +386,44 @@ def do_tiling_with_meta_output(sat: Satellite, band_files, doy_df_dict, tile_shp
         # additional tag values used to determine different messages in the same rank
         add_tag = mpi_util.gen_int_from_text("band_img_space")
         if rank == ROOT:
-            # clip band files, only clip once in root process
-            tmp_clipped_bands = []
-            logger.info(f"do_tiling_with_meta_output, clip band_files by shp: {tile_shp}")
-            for band_file in band_files:
-                logger.debug("do_tiling_with_meta_output, clip band file (%s) by shp..." % band_file)
-                tmp_clipped_outfile = "%s/%s" % (tmp_dirname, os.path.basename(band_file))
-                clip_by_shp.do(band_file, tile_shp, tmp_clipped_outfile)
-                # TODO TEST CODE, clip cutline
-                # clip_by_shp_cutline.do(band_file, tile_shp, tmp_clipped_outfile)
-                # error when deg_tiling if we use clip_by_shp_cutline.do(): 
-                # File "/home/haijuli/repo/awards/python/postprocess/s2/../../postprocess/core/core_mpi_a_deg_tiling_comp_vi_impl.py", line 490, in _comp_batch_with_meta_output
-                #    df_doy['utm_idx'] = restored_comp_idx  # composite utm idx
-                tmp_clipped_bands.append(tmp_clipped_outfile)
-            img_space = DegTilingImgSpace(sat, tmp_clipped_bands)
+            exp = False
+            exp_msg = None
+            try:
+                # clip band files, only clip once in root process
+                tmp_clipped_bands = []
+                logger.info(f"do_tiling_with_meta_output, clip band_files by shp: {tile_shp}")
+                for band_file in band_files:
+                    logger.debug("do_tiling_with_meta_output, clip band file (%s) by shp..." % band_file)
+                    tmp_clipped_outfile = "%s/%s" % (tmp_dirname, os.path.basename(band_file))
+                    clip_by_shp.do(band_file, tile_shp, tmp_clipped_outfile)
+                    tmp_clipped_bands.append(tmp_clipped_outfile)
+                img_space = DegTilingImgSpace(sat, tmp_clipped_bands)
 
-            # write meta utm list as a csv file
-            logger.debug("do_tiling_with_meta_output, write meta to file: %s" % meta_granule_outfile)
-            with open(meta_granule_outfile, 'w') as file:
-                file.write("idx,utm")
-                file.write('\n')
-                meta_utms = img_space.read_utms_list()
-                for meta in meta_utms:
-                    file.write(repr(meta))
+                # write meta utm list as a csv file
+                logger.debug("do_tiling_with_meta_output, write meta to file: %s" % meta_granule_outfile)
+                with open(meta_granule_outfile, 'w') as file:
+                    file.write("idx,utm")
                     file.write('\n')
+                    meta_utms = img_space.read_utms_list()
+                    for meta in meta_utms:
+                        file.write(repr(meta))
+                        file.write('\n')
+            except Exception as e:
+                logger.exception(e)
+                exp = True
+                exp_msg = e
+        else:
+            exp = None
+            exp_msg = None
+        exp = comm.bcast(exp, root=ROOT)
+        exp_msg = comm.bcast(exp_msg, root=ROOT)
+        if exp:
+            raise exp_msg
 
+        if rank == ROOT:
             # send to other processes
             for i_rank in range(1, rank_size):
                 logger.debug(f"rank {rank}/{rank_size}, clip finished, send img_space to rank {i_rank}")
-                # COMM.send(df_dict, dest=i)
                 req = comm.isend(img_space, dest=i_rank, tag=i_rank + add_tag)  # nonblocking send, with a specific tag
                 req.wait()
         else:
@@ -514,8 +536,8 @@ def _comp_batch(img_space: DegTilingImgSpace, doy_df_dict: dict,
         tmp_comp_idx_2d = np.reshape(restored_comp_idx, (ysize, xsize))
         res_comp_idx_tup_list.append((idx.idx, xoff, yoff, tmp_comp_idx_2d))
 
-        # retrieve DOY from idx
-        df_doy = doy_df_dict[idx.idx]
+        # retrieve DOY from idx (copy so shared doy_df_dict is not mutated across bands)
+        df_doy = doy_df_dict[idx.idx].copy()
         utm_idx_list = df_doy.columns.values  # the utm idx list is the same as the columns of df_doy [0, 1, ...]
         df_doy['utm_idx'] = restored_comp_idx  # composite utm idx
         df_doy['doy'] = const.Int16_NoData  # initial composite doys as nodata
@@ -571,7 +593,8 @@ def do_tiling_with_meta_idx(sat: Satellite, infiles, tile_shp, meta_idx_file, me
                                  f"check the consistency of img_space.cur_files, sort might be used in basic/meta comp")
 
         _mpi_band_meta_comp._core_do(img_space, outfile, meta_idx_file,
-                                     batch_size_in_height, batch_size_in_width, composite)
+                                     batch_size_in_height, batch_size_in_width, composite,
+                                     with_overwrite=with_overwrite)
 
 
 def do_parallel(sat, csv_file, base_indir, base_outdir, vi, composite_rule, deg_tile, band_list, indir_shps,
@@ -579,6 +602,8 @@ def do_parallel(sat, csv_file, base_indir, base_outdir, vi, composite_rule, deg_
                 batch_size_in_height=None, batch_size_in_width=None):
     tile_dict = gen_tile_dict(csv_file)
     # run_batch(deg_tile, indir, outdir, composite_rule, band_list, indir_shps, tile_dict, with_overwrite)
+    if vi is None:
+        raise ValueError("vi band must be specified for VI-based degree tiling")
     deg_tile = deg_tile.upper()
     utm_tiles = tile_dict[deg_tile]
     deg_tile_shp = "%s/%s.shp" % (indir_shps, deg_tile)

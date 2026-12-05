@@ -47,25 +47,32 @@ def pred_prob_with_se(forest: RandomForestClassifier, X_test, with_se=True, para
         if isinstance(forest, CalibratedClassifierCV):  # if is a calibrated classifier
             logger.debug("forest is an instance of CalibratedClassifierCV")
             calibrated_forest = forest
-            forest = calibrated_forest.calibrated_classifiers_[0].estimator
-            forest.n_jobs = n_jobs
-            tgt_class_idx = list(forest.classes_).index(tgt_class_code)
-            if parallel:
-                prob = _pred_prob_with_trees_parallel(X_test, forest, jobs_limit).T
-            else:
-                prob = np.array([tree.predict_proba(X_test) for tree in forest]).T
-            # https://scikit-learn.org/stable/modules/generated/sklearn.ensemble.RandomForestClassifier.html#sklearn.ensemble.RandomForestClassifier.predict_proba
-            # find the index of positive target in classes_ list, for binary classification, the target output code is 1
-            # prob layer contains probability for all classes, 3-d array ($class_cnt, $records_cnt, $trees_cnt)
-            prob_tgt = prob[tgt_class_idx]
-            # population standard error
+            # Collect per-tree probabilities across all calibrated CV folds
+            all_fold_probs = []
+            for cal_clf in calibrated_forest.calibrated_classifiers_:
+                est = cal_clf.estimator
+                orig_n_jobs = est.n_jobs
+                if n_jobs is not None:
+                    est.n_jobs = n_jobs
+                try:
+                    est_tgt_idx = list(est.classes_).index(tgt_class_code)
+                    if parallel:
+                        fold_prob = _pred_prob_with_trees_parallel(X_test, est, jobs_limit).T
+                    else:
+                        fold_prob = np.array([tree.predict_proba(X_test) for tree in est]).T
+                    all_fold_probs.append(fold_prob[est_tgt_idx])
+                finally:
+                    est.n_jobs = orig_n_jobs
+            prob_tgt = np.concatenate(all_fold_probs, axis=1)
+            # population standard error across all trees from all folds
             res_prob_se = np.std(prob_tgt, axis=1)
 
             # for calibrated classifier, The predicted class is the class that has the highest probability,
             #   and can thus be different from the prediction of the uncalibrated classifier
             #   here, we use the calibrated classifier to predict probs to get the final prob; but for SE, we use all
             #   trees to make prediction then calculate the variance
-            res_prob = calibrated_forest.predict_proba(X_test_with_feat_names)[:, tgt_class_idx]
+            cal_tgt_idx = list(calibrated_forest.classes_).index(tgt_class_code)
+            res_prob = calibrated_forest.predict_proba(X_test_with_feat_names)[:, cal_tgt_idx]
         else:
             tgt_class_idx = list(forest.classes_).index(tgt_class_code)
             if parallel:

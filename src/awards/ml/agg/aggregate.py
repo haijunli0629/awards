@@ -89,6 +89,15 @@ def core_do_aggregation(input_data: AggregateInputData):
     probs = df_prob.to_numpy()
     prob_ses = df_prob_se.to_numpy()
     n_rows = probs.shape[0]
+    if n_rows == 0 or len(ids) == 0:
+        return pd.DataFrame(
+            {
+                COL_MASK: np.full((n_rows,), nodata, dtype=np.uint8),
+                COL_PROB: np.full((n_rows,), nodata, dtype=np.uint8),
+                COL_PROB_SE: np.full((n_rows,), nodata, dtype=np.uint8),
+            },
+            index=df_prob.index,
+        )
     class_ids = np.asarray(ids, dtype=np.uint8)
 
     # Mask UInt8_NoData (255) before selecting max probability & minimum prob_se tie-breaker
@@ -105,9 +114,11 @@ def core_do_aggregation(input_data: AggregateInputData):
     win_col = np.argmin(masked_se, axis=1)
 
     row_arange = np.arange(n_rows)
+    win_prob = probs[row_arange, win_col]
+    win_se = prob_ses[row_arange, win_col]
     out_mask = np.where(any_valid, class_ids[win_col], nodata).astype(np.uint8)
-    out_prob = np.where(any_valid, probs[row_arange, win_col], nodata).astype(np.uint8)
-    out_prob_se = np.where(any_valid, prob_ses[row_arange, win_col], nodata).astype(np.uint8)
+    out_prob = np.where(any_valid & np.isfinite(win_prob), win_prob, nodata).astype(np.uint8)
+    out_prob_se = np.where(any_valid & np.isfinite(win_se), win_se, nodata).astype(np.uint8)
 
     df_agg = pd.DataFrame(
         {
@@ -164,7 +175,7 @@ def aggregate_with_chunk(input_data: AggregateInputData,
                          memory_limit_mb=MEMORY_LIMIT_MB):
     logger.info("aggregate_with_chunk, is_chunk_mode: %s, memory_limit_mb: %s" % (is_chunk_mode, memory_limit_mb))
     sample_df = input_data.df_prob
-    if not is_chunk_mode:
+    if not is_chunk_mode or len(sample_df) == 0:
         return core_do_aggregation(input_data)
 
     if memory_limit_mb is None:

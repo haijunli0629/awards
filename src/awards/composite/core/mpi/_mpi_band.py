@@ -49,7 +49,7 @@ def process_single_band(sat: Satellite, year, granule_dirs, infiles,
     comp_range = range(1, comp_cnt + 1)
     if nth_of_frequencies is not None:
         for num in nth_of_frequencies:
-            if num > comp_cnt:
+            if num > comp_cnt or num <= 0:
                 raise ValueError("the number [%s] in nth_of_frequencies [%s] should be less than composite_cnt [%s] "
                                  "and greater than 0 when using composite rule [%s]" %
                                  (num, nth_of_frequencies, comp_cnt, composite.rule))
@@ -93,14 +93,15 @@ def process_single_band(sat: Satellite, year, granule_dirs, infiles,
                         if len(ref_files) > 0:
                             ref_file = ref_files[0]
                             break
+                if ref_file is None and len(infiles) > 0:
+                    ref_file = infiles[0]
                 if ref_file is None:
                     raise ValueError("ref_file is none, not a single files found")
 
-                if is_first_band:
-                    gdal_func.writeNoDataArr2Tif(ref_file, outfile, noData=out_nodata)
-                    if with_meta:
-                        gdal_func.writeNoDataArr2Tif(ref_file, meta_idx_outfile,
-                                                     gdal_dtype=gdal.GDT_Int16, noData=out_nodata)
+                gdal_func.writeNoDataArr2Tif(ref_file, outfile, noData=out_nodata)
+                if is_first_band and with_meta:
+                    gdal_func.writeNoDataArr2Tif(ref_file, meta_idx_outfile,
+                                                 gdal_dtype=gdal.GDT_Int16, noData=const.Int16_NoData)
             continue
 
         if rank == ROOT:
@@ -157,11 +158,11 @@ def _core_do(img_space: ImgSpace,
                               geos=info.geos, proj=info.proj,
                               gdal_dtype=gdal_dtype, nodata=out_nodata)
 
-    if with_meta:
+    if with_meta and len(idx_tup_list) > 0:
         send_obj = (rank, idx_tup_list)
         mpi_util.gather_and_write(send_obj, ROOT, meta_idx_out_tif, height=info.height, width=info.width,
                                   geos=info.geos, proj=info.proj,
-                                  gdal_dtype=info.gdal_dtype, nodata=out_nodata)
+                                  gdal_dtype=gdal.GDT_Int16, nodata=const.Int16_NoData)
 
 
 def validate_df_input(df_input, invalid_data: List = None):
@@ -222,7 +223,7 @@ def _composite_in_batch(img_space, batch_idx_in_rank, batch_size_in_height, batc
         tmp_val_2d = np.reshape(restored_val, (ysize, xsize))
         res_val_tup_list.append((idx.idx, xoff, yoff, tmp_val_2d))
         # restore idx
-        if with_meta:
+        if with_meta and tmp_idx is not None:
             restored_idx = rf_util.restore_pred(ini_rows, tmp_idx, arr_input_idx, nodata=const.Int16_NoData, dtype=np.int16)
             tmp_idx_2d = np.reshape(restored_idx, (ysize, xsize))
             res_idx_tup_list.append((idx.idx, xoff, yoff, tmp_idx_2d))

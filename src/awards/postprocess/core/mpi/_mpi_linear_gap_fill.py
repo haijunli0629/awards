@@ -63,23 +63,25 @@ def do(img_space: LinearGapFillImgSpace,
                                   geos=info.geos, proj=info.proj,
                                   gdal_dtype=info.gdal_dtype, nodata=info.nodata)
 
-    if not with_overwrite and file_util.exists(out_meta_idx):
-        logger.debug(f"not gather and write, out_meta_idx exists: {out_meta_idx}")
-    else:
-        idx_info = img_space.meta_idx_info
-        send_obj = (rank, idx_tup_list)
-        mpi_util.gather_and_write(send_obj, ROOT, out_meta_idx, height=idx_info.height, width=idx_info.width,
-                                  geos=idx_info.geos, proj=idx_info.proj,
-                                  gdal_dtype=idx_info.gdal_dtype, nodata=idx_info.nodata)
+    if out_meta_idx is not None:
+        if not with_overwrite and file_util.exists(out_meta_idx):
+            logger.debug(f"not gather and write, out_meta_idx exists: {out_meta_idx}")
+        else:
+            idx_info = img_space.meta_idx_info
+            send_obj = (rank, idx_tup_list)
+            mpi_util.gather_and_write(send_obj, ROOT, out_meta_idx, height=idx_info.height, width=idx_info.width,
+                                      geos=idx_info.geos, proj=idx_info.proj,
+                                      gdal_dtype=idx_info.gdal_dtype, nodata=idx_info.nodata)
 
-    if not with_overwrite and file_util.exists(out_meta_doy):
-        logger.debug(f"not gather and write, out_meta_doy exists: {out_meta_doy}")
-    else:
-        doy_info = img_space.meta_doy_info
-        send_obj = (rank, doy_tup_list)
-        mpi_util.gather_and_write(send_obj, ROOT, out_meta_doy, height=doy_info.height, width=doy_info.width,
-                                  geos=doy_info.geos, proj=doy_info.proj,
-                                  gdal_dtype=doy_info.gdal_dtype, nodata=doy_info.nodata)
+    if out_meta_doy is not None:
+        if not with_overwrite and file_util.exists(out_meta_doy):
+            logger.debug(f"not gather and write, out_meta_doy exists: {out_meta_doy}")
+        else:
+            doy_info = img_space.meta_doy_info
+            send_obj = (rank, doy_tup_list)
+            mpi_util.gather_and_write(send_obj, ROOT, out_meta_doy, height=doy_info.height, width=doy_info.width,
+                                      geos=doy_info.geos, proj=doy_info.proj,
+                                      gdal_dtype=doy_info.gdal_dtype, nodata=doy_info.nodata)
 
 
 def _gap_fill_in_batch(img_space: LinearGapFillImgSpace,

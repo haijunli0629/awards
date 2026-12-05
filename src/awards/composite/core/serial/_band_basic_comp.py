@@ -44,8 +44,12 @@ def process_single_band(sat: Satellite, year, granule_dirs, infiles,
                         with_individual_meta=True,
                         qafiles=None):
     # T51TYN_20190506T022551_B01_60m.tif
-    if len(infiles) == 0 or len(qafiles) == 0:
-        logger.error(f"no input files or qafiles, infiles: {infiles}, qafiles: {qafiles}")
+    if len(infiles) == 0:
+        logger.error(f"no input files, infiles: {infiles}")
+        return
+    with_qa = qafiles is not None and len(qafiles) > 0
+    if qafiles is not None and len(qafiles) == 0:
+        logger.error(f"empty qafiles provided, infiles: {infiles}, qafiles: {qafiles}")
         return
 
     img_util = ImgUtil(sat)
@@ -70,7 +74,7 @@ def process_single_band(sat: Satellite, year, granule_dirs, infiles,
         comp_outfile = "%s/%s.%02d.%s.tif" % (outdir, out_prefix, i, out_bandname)
         if not with_overwrite and file_util.exists(comp_outfile) and file_util.exists(meta_idx_outfile) \
                 and file_util.exists(meta_doy_outfile) and file_util.exists(meta_granule_outfile) \
-                and file_util.exists(meta_qa_outfile):
+                and (not with_qa or file_util.exists(meta_qa_outfile)):
             logger.warning(f"already processed, meta_idx_outfile: {meta_idx_outfile}, skip.")
             continue
 
@@ -121,27 +125,31 @@ def process_single_band(sat: Satellite, year, granule_dirs, infiles,
                 #                      f"{year}, comp_range: {comp_range}")
 
                 ref_file = infiles[0]
-                ref_qafile = qafiles[0]
-                if is_first_band:
+                if is_first_band or with_individual_meta:
                     logger.warning("write empty meta files (idx/doy/qa/granules_csv)...")
                     gdal_func.writeNoDataArr2Tif(ref_file, meta_idx_outfile, gdal.GDT_Int16, const.Int16_NoData)
                     gdal_func.writeNoDataArr2Tif(ref_file, meta_doy_outfile, gdal.GDT_Int16, const.Int16_NoData)
-                    gdal_func.writeNoDataArr2Tif(ref_qafile, meta_qa_outfile, gdal.GDT_Byte, const.UInt8_NoData)
+                    if with_qa:
+                        ref_qafile = qafiles[0]
+                        gdal_func.writeNoDataArr2Tif(ref_qafile, meta_qa_outfile, gdal.GDT_Byte, const.UInt8_NoData)
+                    file_util.mkdir_for_file(meta_granule_outfile)
                     with open(meta_granule_outfile, 'w') as file:
                         file.write("idx,granule_id,doy")
                         file.write('\n')
-                    logger.warning(f"write empty comp_outfile: {comp_outfile}")
-                    gdal_func.writeNoDataArr2Tif(ref_file, comp_outfile)
+                logger.warning(f"write empty comp_outfile: {comp_outfile}")
+                gdal_func.writeNoDataArr2Tif(ref_file, comp_outfile)
             continue
 
-        cur_qafiles = img_util.list_by_comp_freq(qafiles, comp_freq, year, i)
-        n_qafiles = len(cur_qafiles)
-        if n_granules != n_qafiles:
-            logger.error(f"n_granules ({n_granules}) != n_files ({n_files}), out_bandname: {out_bandname}, "
-                         f"granules: {cur_granules}, some band files might be missing! ")
-            # return
-            continue  # continue to process
-        qa_img_space = ImgSpace(sat, cur_qafiles)
+        qa_img_space = None
+        if with_qa:
+            cur_qafiles = img_util.list_by_comp_freq(qafiles, comp_freq, year, i)
+            n_qafiles = len(cur_qafiles)
+            if n_granules != n_qafiles:
+                logger.error(f"n_granules ({n_granules}) != n_qafiles ({n_qafiles}), out_bandname: {out_bandname}, "
+                             f"granules: {cur_granules}, some qa files might be missing! ")
+                # return
+                continue  # continue to process
+            qa_img_space = ImgSpace(sat, cur_qafiles)
 
         logger.info("files matched by %s (%s), %s/%s: %s, meta_idx_outfile: %s, comp_outfile: %s" %
                     (comp_name, in_suffix, i, comp_cnt, n_files, meta_idx_outfile, comp_outfile))
@@ -166,7 +174,7 @@ def process_single_band(sat: Satellite, year, granule_dirs, infiles,
 
         _core_do(img_space, meta_idx_outfile, meta_doy_outfile, comp_outfile, batch_size_in_height, batch_size_in_width,
                  composite, idx_doy_dict, with_overwrite=with_overwrite,
-                 qa_img_space=qa_img_space, meta_qa_out_tif=meta_qa_outfile)
+                 qa_img_space=qa_img_space, meta_qa_out_tif=meta_qa_outfile if with_qa else None)
 
     logger.info("suffix: %s, all tasks done for out_bandname (%s)..." % (in_suffix, out_bandname))
 
@@ -212,12 +220,13 @@ def _core_do(img_space: ImgSpace, meta_idx_out_tif=None, meta_doy_out_tif=None, 
                                        geos=info.geos, proj=info.proj, gdal_dtype=gdal.GDT_Int16,
                                        nodata=const.Int16_NoData)
 
-    if not with_overwrite and file_util.exists(meta_qa_out_tif):
-        logger.warning(f"meta_qa_out_tif exits and skip: {meta_qa_out_tif}")
-    else:
-        mpi_util.write_tup_list_to_tif(qa_tup_list, meta_qa_out_tif, height=info.height, width=info.width,
-                                       geos=info.geos, proj=info.proj, gdal_dtype=gdal.GDT_Byte,
-                                       nodata=const.UInt8_NoData)
+    if meta_qa_out_tif is not None and qa_img_space is not None:
+        if not with_overwrite and file_util.exists(meta_qa_out_tif):
+            logger.warning(f"meta_qa_out_tif exits and skip: {meta_qa_out_tif}")
+        else:
+            mpi_util.write_tup_list_to_tif(qa_tup_list, meta_qa_out_tif, height=info.height, width=info.width,
+                                           geos=info.geos, proj=info.proj, gdal_dtype=gdal.GDT_Byte,
+                                           nodata=const.UInt8_NoData)
 
     # gathers data in root rank, send data as a tuple
     if not with_overwrite and file_util.exists(comp_out_tif):
@@ -258,27 +267,30 @@ def composite_in_batch(img_space: ImgSpace, batch_idx_in_rank, batch_size_in_hei
 
         df_input = _mpi_band.validate_df_input(df_input, composite.invalid_data)  # remove rows with all Nan
 
-        # mask df_input with QA layer
-        logger.info("read input qa...")
-        df_qa = qa_img_space.read_as_df(xoff=xoff, yoff=yoff, xsize=xsize, ysize=ysize, with_invalid=with_invalid)
-        df_input_qa = df_qa.iloc[df_input.index]
-        df_input_msked = nb_util.mask_by_qa_df(df=df_input, df_qa=df_input_qa)
+        if qa_img_space is not None:
+            # mask df_input with QA layer
+            logger.info("read input qa...")
+            df_qa = qa_img_space.read_as_df(xoff=xoff, yoff=yoff, xsize=xsize, ysize=ysize, with_invalid=with_invalid)
+            df_input_qa = df_qa.iloc[df_input.index]
+            df_input_msked = nb_util.mask_by_qa_df(df=df_input, df_qa=df_input_qa)
 
-        # NOTE: mask out all Nan again. After applying "mask_by_qa", there might be some rows with all NaN, this is
-        #   caused by the cases in which QA (derived from Fmask layer) is clear/ha while the band value is Nan. These
-        #   cases have been confirmed in
-        #     HLS.L30.T10UCV.2021243T191337.v2.0.B04
-        #   corresponding composite:
-        #     HLS.C30.T10UCV.CF_1_Week.2021.35.Red.tif
-        # if we don't remove this all-nan rows, median-composite will throw exceptions "All-NaN slice encountered"
-        df_input_msked = _mpi_band.validate_df_input(df_input_msked, composite.invalid_data)  # remove rows with all Nan
-        df_input_qa_msked = df_qa.iloc[df_input_msked.index]
+            # NOTE: mask out all Nan again. After applying "mask_by_qa", there might be some rows with all NaN, this is
+            #   caused by the cases in which QA (derived from Fmask layer) is clear/ha while the band value is Nan. These
+            #   cases have been confirmed in
+            #     HLS.L30.T10UCV.2021243T191337.v2.0.B04
+            #   corresponding composite:
+            #     HLS.C30.T10UCV.CF_1_Week.2021.35.Red.tif
+            # if we don't remove this all-nan rows, median-composite will throw exceptions "All-NaN slice encountered"
+            df_input_msked = _mpi_band.validate_df_input(df_input_msked, composite.invalid_data)  # remove rows with all Nan
+            df_input_qa_msked = df_qa.iloc[df_input_msked.index]
+        else:
+            df_input_msked = df_input
+            df_input_qa_msked = None
         arr_input_idx = df_input_msked.index  # initial index
 
         # composite and get column idx for each pixel
         logger.info("composite numba")
         tmp_comp_val, tmp_comp_idx = composite.do_composite(df=df_input_msked, dtype=info.dtype)
-        tmp_comp_qa = nb_util.retrieve_val_by_col_idx(a_band=df_input_qa_msked.to_numpy(), a_idx=tmp_comp_idx)
 
         # restore composite values
         restored_comp_val = rf_util.restore_pred(ini_rows, tmp_comp_val, arr_input_idx, nodata=nodata, dtype=info.dtype)
@@ -291,10 +303,12 @@ def composite_in_batch(img_space: ImgSpace, batch_idx_in_rank, batch_size_in_hei
         res_comp_idx_tup_list.append((idx.idx, xoff, yoff, tmp_comp_idx_2d))
 
         # restore qa
-        qa_info = qa_img_space.info
-        restored_comp_qa = rf_util.restore_pred(ini_rows, tmp_comp_qa, arr_input_idx, qa_info.nodata, qa_info.dtype)
-        tmp_comp_qa_2d = np.reshape(restored_comp_qa, (ysize, xsize))
-        res_comp_qa_tup_list.append((idx.idx, xoff, yoff, tmp_comp_qa_2d))
+        if qa_img_space is not None:
+            tmp_comp_qa = nb_util.retrieve_val_by_col_idx(a_band=df_input_qa_msked.to_numpy(), a_idx=tmp_comp_idx)
+            restored_comp_qa = rf_util.restore_pred(ini_rows, tmp_comp_qa, arr_input_idx,
+                                                    const.UInt8_NoData, np.uint8)
+            tmp_comp_qa_2d = np.reshape(restored_comp_qa, (ysize, xsize))
+            res_comp_qa_tup_list.append((idx.idx, xoff, yoff, tmp_comp_qa_2d))
 
         # retrieve doy from idx (compare against immutable restored_comp_idx to avoid cascading overwrites)
         if idx_doy_dict is not None:

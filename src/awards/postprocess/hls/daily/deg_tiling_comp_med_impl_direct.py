@@ -21,6 +21,7 @@ from awards.basic_process import geo_proj_shp_ext
 from awards.common import const
 from awards.common.const import Satellite, Sensor
 from awards.common.img import DegTilingImgSpace
+from awards.composite.core.mpi import _mpi_band
 from awards.composite.core.strategy import CompositeFrequency, MedianComposite
 from awards.postprocess.core.mpi import _mpi_a_deg_tiling_comp_vi_impl
 from awards.util import args_util, file_util, mpi_util, rf_util
@@ -187,6 +188,7 @@ def _comp_batch(deg_img_space: DegTilingImgSpace, batch_idx_in_rank, batch_size_
         df_input = deg_img_space.read_as_df(xoff=xoff, yoff=yoff, xsize=xsize, ysize=ysize)
         ini_rows = len(df_input)
 
+        df_input = _mpi_band.validate_df_input(df_input, composite.invalid_data)
         arr_input_idx = df_input.index
 
         # composite and get column idx for each pixel
@@ -210,7 +212,7 @@ def get_granule_paths(base_indir, year, utm_tile):
     s30_subpath = HlsDirUtil.build_path(Sensor.S30.name, year, utm_tile)
     s30_indir = f"{base_indir}/{s30_subpath}"
     s30_granule_dirs = file_util.list_dirs(s30_indir, suffix="v2.0", recursive=False)
-    if len(l30_granule_dirs) == 0:
+    if len(s30_granule_dirs) == 0:
         logger.warning("no s30_granule_dirs found in s30_indir [%s], skip." % s30_indir)
 
     return l30_granule_dirs, s30_granule_dirs
@@ -234,19 +236,21 @@ def do_parallel(sat, year, csv_file, base_indir, base_outdir, deg_tile, band_lis
         l30_paths, s30_paths = get_granule_paths(base_indir, year, utm)
 
         for path in l30_paths:
-            # Extract characters after YYYY → DOY (positions 13–15)
+            # Extract characters after YYYY -> DOY (positions 13-15)
             dirname = file_util.get_filename_in_path(path)
-            doy = dirname.split(".")[3][4:7]  # "2024350" → "350"
+            doy = dirname.split(".")[3][4:7]  # "2024350" -> "350"
             doys.add(doy)
-            doy_utm_sensor_path_dict[f"{doy}.{utm}.{const.Sensor.L30}"] = path
+            doy_utm_sensor_path_dict.setdefault(f"{doy}.{utm}.{const.Sensor.L30}", []).append(path)
 
         for path in s30_paths:
-            # Extract characters after YYYY → DOY (positions 13–15)
+            # Extract characters after YYYY -> DOY (positions 13-15)
             dirname = file_util.get_filename_in_path(path)
-            doy = dirname.split(".")[3][4:7]  # "2024350" → "350"
+            doy = dirname.split(".")[3][4:7]  # "2024350" -> "350"
             doys.add(doy)
-            doy_utm_sensor_path_dict[f"{doy}.{utm}.{const.Sensor.S30}"] = path
+            doy_utm_sensor_path_dict.setdefault(f"{doy}.{utm}.{const.Sensor.S30}", []).append(path)
 
+    if nodata is None:
+        nodata = [const.HLS_NO_DATA]
     comp_freq = CompositeFrequency.CF_1_Day  # Daily
     composite = MedianComposite(comp_freq, invalid_data=nodata)
 
@@ -258,20 +262,26 @@ def do_parallel(sat, year, csv_file, base_indir, base_outdir, deg_tile, band_lis
             band_files = []
             for utm in utm_tiles:
                 key = f"{doy}.{utm}.{const.Sensor.L30}"
-                if key in doy_utm_sensor_path_dict:
-                    granule_path = doy_utm_sensor_path_dict[key]
-                    granule_name = file_util.get_filename_in_path(granule_path)
+                if key in doy_utm_sensor_path_dict and band_str in const.HLS_L30_BAND_DICT:
                     l30_bandname = const.HLS_L30_BAND_DICT[band_str]
-                    band_file = f"{granule_path}/{granule_name}.{l30_bandname}.tif"
-                    band_files.append(band_file)
+                    for granule_path in doy_utm_sensor_path_dict[key]:
+                        granule_name = file_util.get_filename_in_path(granule_path)
+                        band_file = f"{granule_path}/{granule_name}.{l30_bandname}.tif"
+                        if file_util.exists(band_file):
+                            band_files.append(band_file)
 
                 key = f"{doy}.{utm}.{const.Sensor.S30}"
-                if key in doy_utm_sensor_path_dict:
-                    granule_path = doy_utm_sensor_path_dict[key]
-                    granule_name = file_util.get_filename_in_path(granule_path)
+                if key in doy_utm_sensor_path_dict and band_str in const.HLS_S30_BAND_DICT:
                     s30_bandname = const.HLS_S30_BAND_DICT[band_str]
-                    band_file = f"{granule_path}/{granule_name}.{s30_bandname}.tif"
-                    band_files.append(band_file)
+                    for granule_path in doy_utm_sensor_path_dict[key]:
+                        granule_name = file_util.get_filename_in_path(granule_path)
+                        band_file = f"{granule_path}/{granule_name}.{s30_bandname}.tif"
+                        if file_util.exists(band_file):
+                            band_files.append(band_file)
+
+            if not band_files:
+                logger.warning(f"no band files found for doy ({doy}), band ({band_str}), skip...")
+                continue
 
             # HLS.D30.N40W100.2024.026.Swir1.tif
             outfile = f"{base_outdir}/{deg_tile}/{base_prefix}.{deg_tile}.{year}.{doy}.{band_str}.tif"

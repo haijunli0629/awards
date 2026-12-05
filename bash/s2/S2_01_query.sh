@@ -17,6 +17,7 @@ level=2
 cloud_cover=80  
 
 outcsv="${cur_dir}/../../data/s2/query_results.csv"
+mkdir -p "$(dirname "$outcsv")"
 
 # -------------------------------- run script --------------------------------
 script_dir="${cur_dir}/../../script/s2"

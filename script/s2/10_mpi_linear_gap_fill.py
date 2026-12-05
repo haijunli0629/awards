@@ -120,7 +120,7 @@ def main():
 
     file_util.mkdir(outdir)
     if nodata is None:
-        nodata = 0
+        nodata = [const.Int16_NoData] if with_nbar else [const.Zero]
     band_list = args_util.determine_s2_band_list(band_list, with_nbar)
     mpi_linear_gap_fill.do(indir, resolution, band_list, year, nodata, frequency, outdir, nth_of_frequencies,
        batch_size_in_height, batch_size_in_width, with_overwrite, with_individual_meta)
@@ -140,4 +140,4 @@ if __name__ == '__main__':
 
     except Exception as e:
         logger.exception(e)
-        sys.exit(-1)
+        comm.Abort(1)

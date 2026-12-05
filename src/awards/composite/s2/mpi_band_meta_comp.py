@@ -48,14 +48,20 @@ def process_single_band(indir, resolution, band_name,
                         with_invalid=False,
                         with_skip_no_files_comp=False):
     # T51TYN_20190506T022551_B01_60m.tif
-    granule_dirs = file_util.list_dirs(indir, ".SAFE", recursive=True)  # list all band file paths
+    granule_dirs = None
+    if rank == ROOT:
+        granule_dirs = file_util.list_dirs(indir, ".SAFE", recursive=True)  # list all band file paths
+    granule_dirs = comm.bcast(granule_dirs, root=ROOT)
     if len(granule_dirs) == 0:
         logger.warning("no granule_dirs found in dir [%s] by composite [%s], skip."
                        % (indir, composite))
         return
 
     suffix = "_{0}_{1}.tif".format(band_name, resolution)
-    files = file_util.list_files(indir, suffix, recursive=True)  # list all band file paths
+    files = None
+    if rank == ROOT:
+        files = file_util.list_files(indir, suffix, recursive=True)  # list all band file paths
+    files = comm.bcast(files, root=ROOT)
     if len(files) == 0:
         logger.warning("no files found in dir [%s] with suffix [%s] by composite [%s], skip."
                        % (indir, suffix, composite))

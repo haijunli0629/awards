@@ -36,6 +36,11 @@ def main():
                         "--indir",
                         required=True,
                         help="input dir")
+    parser.add_argument("-r",
+                        "--resolution",
+                        required=False,
+                        default="20m",
+                        help="resolution, e.g. 10m or 20m, default: 20m")
     parser.add_argument("-o",
                         "--outfile",
                         required=False,
@@ -46,9 +51,10 @@ def main():
     logger.debug("Args: %s" % vars(args))
 
     indir = args.indir
+    resolution = args.resolution
     outfile = args.outfile
 
-    do(indir, outfile)
+    do(indir, resolution, outfile=outfile)
 
 
 if __name__ == '__main__':

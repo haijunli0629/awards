@@ -23,12 +23,16 @@ class AggregateInputData:
         self.df_mask = df_mask
 
     def __repr__(self):
-        return "AggregateInputData(ids=%s, names=%s, df_pred=%s, df_prob=%s, df_prob_se=%s)" % \
-               (self.ids, self.names, str(self.df_pred.shape), str(self.df_prob.shape), str(self.df_prob_se.shape))
+        return "AggregateInputData(ids=%s, names=%s, df_pred=%s, df_prob=%s, df_prob_se=%s)" % (
+            self.ids,
+            self.names,
+            str(self.df_pred.shape) if self.df_pred is not None else None,
+            str(self.df_prob.shape) if self.df_prob is not None else None,
+            str(self.df_prob_se.shape) if self.df_prob_se is not None else None,
+        )
 
     def __str__(self):
-        return "AggregateInputData(ids=%s, names=%s, df_pred=%s, df_prob=%s, df_prob_se=%s)" % \
-               (self.ids, self.names, str(self.df_pred.shape), str(self.df_prob.shape), str(self.df_prob_se.shape))
+        return self.__repr__()
 
 
 class RfBinaryImg(RfBasicImg):
@@ -107,6 +111,8 @@ class AggParameters:
             binary_class = RfBinaryImg(idx, name, pred_file=None, prob_file=prob_file, prob_se_file=prob_se_file)
             self.binary_classes.append(binary_class)
 
+        if len(self.binary_classes) == 0:
+            raise ValueError("binary_class list cannot be empty in agg params")
         self.reference_tif = self.binary_classes[0].prob_file
 
         # output class

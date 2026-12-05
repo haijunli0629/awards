@@ -40,7 +40,7 @@ def clip_by_blk_for_band(blk_id: str, base_indir, base_outdir, out_prefix, tiles
             raise ValueError("indir (%s) not exists, the tile (%s) might not be processed, exiting..." % (indir, tile))
         # list files by band name, containing time-series images
         # N18E108.CF_1_Month.10m.2019.08.B12.tif
-        band_suffix = "%s.tif" % band
+        band_suffix = ".%s.tif" % band
         files = file_util.list_files(indir, band_suffix, recursive=False)
         if len(files) == 0:
             raise ValueError("no files found for tile (%s) by band suffix (%s) in dir (%s), skip." %
@@ -83,6 +83,7 @@ def clip_by_blk_for_band(blk_id: str, base_indir, base_outdir, out_prefix, tiles
 
 def _gen_tile_dict(incsv):
     df = pd.read_csv(incsv)
+    df['bk_id'] = df['bk_id'].astype(str).str.upper()
     id_dict = df.groupby('bk_id')['deg_tile'].apply(list).to_dict()
     return id_dict
 
@@ -201,4 +202,4 @@ if __name__ == '__main__':
         logger.info(f"{rank}/{rank_size}, exit...")    
     except Exception as e:
         logger.exception(e)
-        exit(-1)
+        comm.Abort(1)

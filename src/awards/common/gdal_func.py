@@ -229,11 +229,12 @@ def writeNoDataArr2Tif(reference_file, outfile, gdal_dtype=None, noData=None):
         gdal_dtype = info.gdal_dtype
     if noData is None:
         noData = info.nodata
+    fill_val = 0 if noData is None else noData
     width = info.width
     height = info.height
     geos = info.geos
     proj = info.proj
-    arr_out = np.full((height, width), noData)
+    arr_out = np.full((height, width), fill_val, dtype=gdal_array.GDALTypeCodeToNumericTypeCode(gdal_dtype))
     writeArr2Tif(outfile, arr_out, 1, noData, gdal_dtype, geos, proj)
 
 
@@ -260,6 +261,7 @@ def writeArr2TifWithRefFileGeos(reference_file, outfile, arr1d, height=None, wid
     if ds is None:
         logger.error("dataset is None, filepath: %s" % reference_file)
         return
+    ds = None
     info = ImgBasicInfo(reference_file)
     if gdal_dtype is None:
         gdal_dtype = info.gdal_dtype
@@ -292,6 +294,7 @@ def writeArr2TifWithRefFile(reference_file, outfile, arr1d, height=None, width=N
     if ds is None:
         logger.error("dataset is None, filepath: %s" % reference_file)
         return
+    ds = None
     info = ImgBasicInfo(reference_file)
     if gdal_dtype is None:
         gdal_dtype = info.gdal_dtype
@@ -455,13 +458,14 @@ def writeArr2TifInBlock(outfile, bandIndex, noData, gdalDataType, geoTrans, proj
     outDs = None
 
 
-def get_min_max(filepath, band_idx=0):
+def get_min_max(filepath, band_idx=1):
     logger.debug("get_min_max, filepath: %s, band: %s" % (filepath, band_idx))
     ds = gdal.Open(filepath)
     band = ds.GetRasterBand(band_idx)
     band.ComputeStatistics(0)
     min_val = band.GetMinimum()
     max_val = band.GetMaximum()
+    ds = None
     return min_val, max_val
 
 
@@ -565,8 +569,8 @@ def core(infiles, outfile, with_overwrite=False, with_txt=True, with_overview=Tr
 
         if with_txt:
             logger.info("write files txt...")
-            filelist = outfile.replace(".tif", ".files.txt")
-            with open(filelist, 'a') as the_file:
+            filelist = f"{os.path.splitext(outfile)[0]}.files.txt"
+            with open(filelist, 'w') as the_file:
                 for file in infiles:
                     the_file.write(f'{file}\n')
         if with_overview:

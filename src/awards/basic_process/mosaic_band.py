@@ -44,37 +44,40 @@ def do_mosaic(infiles, outfile, with_average_fn=True, is_overview=True, with_ove
                                      suffix=const.SUFFIX_VRTTMP, dir=const.TMP_DIR) as fp:
         tmp_vrt = fp.name
         logger.info("building vrt: %s" % tmp_vrt)
-        gdal.SetConfigOption('GDAL_VRT_ENABLE_PYTHON', 'YES')
-        options = gdal.BuildVRTOptions(srcNodata=noData, VRTNodata=noData, separate=False)
-        gdal.BuildVRT(destName=tmp_vrt, srcDSOrSrcDSTab=infiles, options=options)
-
         info = ImgBasicInfo(infiles[0])
+        if noData is None:
+            noData = info.nodata
         gdal_dtype = info.gdal_dtype
         dtype_obj = gdal_array.GDALTypeCodeToNumericTypeCode(gdal_dtype)
         dtype = np.dtype(dtype_obj).name
-        # nodata = info.nodata
 
-        # average for overlap pixels
-        if with_average_fn:
-            logger.info("add_pixel_fn of average to vrt...")
-            # this function should only be used for SR image with int16
-            vrt_util.add_pixel_fn(tmp_vrt, "average", nodata=noData,
-                                  dtype=dtype, gdal_dtype=gdal_dtype, with_clip=False)
+        gdal.SetConfigOption('GDAL_VRT_ENABLE_PYTHON', 'YES')
+        try:
+            options = gdal.BuildVRTOptions(srcNodata=noData, VRTNodata=noData, separate=False)
+            ds_vrt = gdal.BuildVRT(destName=tmp_vrt, srcDSOrSrcDSTab=infiles, options=options)
+            ds_vrt = None
 
-        gdal_dtype_name = gdal.GetDataTypeName(gdal_dtype)
-        logger.info("gdal_dtype: %s (%s), dtype: %s, translate vrt (%s) into tif: %s" %
-                    (gdal_dtype, gdal_dtype_name, dtype, tmp_vrt, outfile))
-        co = ["BIGTIFF=YES", "COMPRESS=LZW", "PREDICTOR=2", "TILED=YES", "NUM_THREADS=ALL_CPUS"]
-        options = gdal.TranslateOptions(format="GTiff", creationOptions=co, outputType=gdal_dtype,
-                                        resampleAlg=resampleAlg,
-                                        xRes=xRes, yRes=yRes, noData=noData)
-        gdal.SetConfigOption('GDAL_NUM_THREADS', 'ALL_CPUS')  # supported in GDAL-3.3.0
-        gdal.SetConfigOption('GDAL_CACHEMAX ', '2048')  # supported in GDAL-3.3.0
-        gdal.Translate(srcDS=tmp_vrt, destName=outfile, options=options)
-        os.chmod(outfile, 0o644)
+            # average for overlap pixels
+            if with_average_fn:
+                logger.info("add_pixel_fn of average to vrt...")
+                vrt_util.add_pixel_fn(tmp_vrt, "average", nodata=noData,
+                                      dtype=dtype, gdal_dtype=gdal_dtype, with_clip=False)
+
+            gdal_dtype_name = gdal.GetDataTypeName(gdal_dtype)
+            logger.info("gdal_dtype: %s (%s), dtype: %s, translate vrt (%s) into tif: %s" %
+                        (gdal_dtype, gdal_dtype_name, dtype, tmp_vrt, outfile))
+            co = ["BIGTIFF=YES", "COMPRESS=LZW", "PREDICTOR=2", "TILED=YES", "NUM_THREADS=ALL_CPUS"]
+            options = gdal.TranslateOptions(format="GTiff", creationOptions=co, outputType=gdal_dtype,
+                                            resampleAlg=resampleAlg,
+                                            xRes=xRes, yRes=yRes, noData=noData)
+            gdal.SetConfigOption('GDAL_NUM_THREADS', 'ALL_CPUS')  # supported in GDAL-3.3.0
+            gdal.SetConfigOption('GDAL_CACHEMAX', '2048')  # supported in GDAL-3.3.0
+            gdal.Translate(srcDS=tmp_vrt, destName=outfile, options=options)
+            os.chmod(outfile, 0o644)
+        finally:
+            gdal.SetConfigOption('GDAL_VRT_ENABLE_PYTHON', None)  # always restore default config
         if is_overview:
             logger.info("generate overviews for tif: %s" % outfile)
-            gdal.SetConfigOption('GDAL_VRT_ENABLE_PYTHON', None)  # restore default config
             gdal_func.build_overview(outfile)
 
     return True

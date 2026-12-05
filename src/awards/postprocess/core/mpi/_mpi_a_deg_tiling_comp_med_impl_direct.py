@@ -119,7 +119,8 @@ def do(sat: Satellite, base_indir, base_outdir, deg_tile: str, deg_tile_shp, utm
     else:
         raise ValueError(f"unknown sat: {sat}")
 
-    composite = MedianComposite(comp_freq, invalid_data=[info.nodata])
+    invalid_data = [info.nodata] if info.nodata is not None else []
+    composite = MedianComposite(comp_freq, invalid_data=invalid_data)
 
     # ----------------------------------- read doy files only once into memory
     logger.info("read all doy files")
@@ -146,22 +147,18 @@ def do(sat: Satellite, base_indir, base_outdir, deg_tile: str, deg_tile_shp, utm
             continue
 
         tmp_dict = {key: value}
-        try:
-            interval_doy_df_dict = _mpi_a_deg_tiling_comp_vi_impl_direct.get_interval_doy_dict(sat, tmp_dict, outdir,
-                                                                                               deg_tile,
-                                                                                               deg_tile_shp, resolution,
-                                                                                               batch_size_in_height,
-                                                                                               batch_size_in_width)
-            band_files = band_dict[suffix]
-            doy_df_dict = interval_doy_df_dict[suffix]  # get corresponding doy dict of df
-            _mpi_a_deg_tiling_comp_vi_impl_direct.do_tiling_with_meta_output(sat, band_files, doy_df_dict, deg_tile_shp,
-                                                                             outfile, meta_granule, meta_idx,
-                                                                             meta_doy, resolution, composite,
-                                                                             with_overwrite,
-                                                                             batch_size_in_height, batch_size_in_width)
-        except Exception as e:
-            logger.error(f"exception for key, value: {key}, {value}")
-            logger.exception(e)  # continue
+        interval_doy_df_dict = _mpi_a_deg_tiling_comp_vi_impl_direct.get_interval_doy_dict(sat, tmp_dict, outdir,
+                                                                                           deg_tile,
+                                                                                           deg_tile_shp, resolution,
+                                                                                           batch_size_in_height,
+                                                                                           batch_size_in_width)
+        band_files = band_dict[suffix]
+        doy_df_dict = interval_doy_df_dict[suffix]  # get corresponding doy dict of df
+        _mpi_a_deg_tiling_comp_vi_impl_direct.do_tiling_with_meta_output(sat, band_files, doy_df_dict, deg_tile_shp,
+                                                                         outfile, meta_granule, meta_idx,
+                                                                         meta_doy, resolution, composite,
+                                                                         with_overwrite,
+                                                                         batch_size_in_height, batch_size_in_width)
 
 
 def do_parallel(sat, csv_file, base_indir, base_outdir, composite_rule, deg_tile, band_list, indir_shps, resolution,

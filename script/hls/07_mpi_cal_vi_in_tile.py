@@ -102,6 +102,8 @@ def add_parser():
                         required=True)
     parser.add_argument('-y',
                         '--year',
+                        type=int,
+                        default=2019,
                         help="year of composite, default is 2019",
                         required=False)
     parser.add_argument('-n',
@@ -157,4 +159,4 @@ if __name__ == '__main__':
         logger.info("done, running_time: %s" % running_time)
     except Exception as e:
         logger.exception(e)
-        sys.exit(-1)
+        comm.Abort(1)

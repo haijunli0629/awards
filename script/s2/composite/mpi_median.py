@@ -64,7 +64,7 @@ def main():
     logger.debug("composite by rule: %s" % composite)
 
     files = file_util.list_files(outdir, ".tif", recursive=False)
-    if out_count_of_files == len(files):
+    if not with_overwrite and out_count_of_files > 0 and out_count_of_files == len(files):
         logger.warning(f"out_count_of_files == {out_count_of_files} in outdir: {outdir}, skip...")
         if with_delete:
             if rank == ROOT:
@@ -76,28 +76,20 @@ def main():
 
     i = 0
     is_first_band = True  # for simple median composite, this is always true to write all empty tif when no source files
-    # success = True
     for band in band_list:
         i += 1
-        # is_first_band = (i == 1)
         logger.info("_mpi_band_basic_comp from sample band: %s, by rule: %s" % (band, composite))
-        try:
-            mpi_band_basic_comp.process_single_band(indir, resolution,
-                                                    band_name=band,
-                                                    composite=composite,
-                                                    outdir=outdir,
-                                                    nth_of_frequencies=nth_of_frequencies,
-                                                    batch_size_in_height=batch_size_in_height,
-                                                    batch_size_in_width=batch_size_in_width,
-                                                    with_overwrite=with_overwrite,
-                                                    is_first_band=is_first_band,
-                                                    with_simple_out_band=with_simple_out_band,
-                                                    with_individual_meta=True)
-        except Exception as e:
-            logger.error("error occurred, success as false...")
-            logger.exception(e)
-            # success = False
-            # success = comm.bcast(success, root=ROOT)  # broadcast exception to all processes
+        mpi_band_basic_comp.process_single_band(indir, resolution,
+                                                band_name=band,
+                                                composite=composite,
+                                                outdir=outdir,
+                                                nth_of_frequencies=nth_of_frequencies,
+                                                batch_size_in_height=batch_size_in_height,
+                                                batch_size_in_width=batch_size_in_width,
+                                                with_overwrite=with_overwrite,
+                                                is_first_band=is_first_band,
+                                                with_simple_out_band=with_simple_out_band,
+                                                with_individual_meta=True)
 
     # delete original jp2 files after composite
     if with_delete:

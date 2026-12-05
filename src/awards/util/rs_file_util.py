@@ -44,17 +44,14 @@ S2_COMP_IMG_REGEX = r"(?P<tile>[\d|\w]{5}).(?P<frequency>CF_.*).(?P<resolution>\
 S2_COMP_IMG_REGEX_20m = r"(?P<tile>[\d|\w]{5}).(?P<frequency>CF_.*).(?P<resolution>\d{2}m).(?P<year>\d{4})." \
                       r"(?P<nth>\d{2}).(?P<band>[\w|\d]*).20m.tif"
 
-S2_DEG_COMP_IMG_REGEX = r"S2.(?P<tile>[\d|\w]{7}).(?P<frequency>CF_.*).(?P<resolution>\d{2}m).(?P<year>\d{4})." \
-                      r"(?P<nth>\d{2}).(?P<band>[\w|\d]*).tif"
+S2_DEG_COMP_IMG_REGEX = r"(?:S2\.)?(?P<tile>[\d\w]{7})\.(?P<frequency>CF_[^.]+)\.(?P<resolution>\d{2}m)\.(?P<year>\d{4})\." \
+                      r"(?P<nth>\d{2})\.(?P<band>[\w\d]+)(?:\.20m)?\.tif"
 
-# TMP CODE
-# S2_DEG_COMP_IMG_REGEX = r"S2.(?P<tile>[\d|\w]{7}).(?P<frequency>CF_.*).(?P<resolution>\d{2}m).(?P<year>\d{4})." \
-#                      r"(?P<nth>\d{2}).(?P<band>[\w|\d]*).*m.tif"
+S2_DEG_COMP_IMG_REGEX_20m = S2_DEG_COMP_IMG_REGEX
 
-S2_DEG_COMP_IMG_REGEX_20m = r"S2.(?P<tile>[\d|\w]{7}).(?P<frequency>CF_.*).(?P<resolution>\d{2}m).(?P<year>\d{4})." \
-                     r"(?P<nth>\d{2}).(?P<band>[\w|\d]*).20m.tif"
-
-S2_SIMPLE_BAND_NAME_REGEX = r"(?P<band>(NBAR_)?B[\d\w]{2}).*"
+S2_SIMPLE_BAND_NAME_REGEX = (
+    r"(?<![A-Za-z0-9])(?P<band>(?:NBAR_)?(?:B[0-9A-Za-z]{2}|NDVI|NDWI|EVI|SAVI|REP|IRECI|NIRv|SWSW|NBR|NDTI|NDBI|NDSI))(?![A-Za-z0-9])"
+)
 
 #------------------------------------------------ hls V2.0 -------------------
 # HLS.L30.T21KWP.2021004T134141.v2.0
@@ -200,8 +197,6 @@ class S2DegCompImgUtil:
     """ 15TVF.CF_1_Month.10m.2019.07.NBAR_B07.tif """
     @staticmethod
     def parse_tile(filepath):
-        if "20m" in filepath:
-            return re.search(S2_DEG_COMP_IMG_REGEX_20m, filepath).group('tile')
         return re.search(S2_DEG_COMP_IMG_REGEX, filepath).group('tile')
 
     @staticmethod
@@ -285,16 +280,14 @@ class S2CompImgUtil:
 
     @staticmethod
     def parse_comp_interval_suffix(filename):
-        # S2.51TYN.CF_1_Month.10m.2019.04.B02.tif
+        # S2.51TYN.CF_1_Month.10m.2019.04.B02.tif or 51TYN.CF_1_Month.10m.2019.04.B02.tif
         parts = filename.split('.')
-        if filename.startswith("S2.") or filename.startswith("HLS."):
-            tmp_suffix = parts[2:]  # suffix -> CF_1_Month.10m.2019.04.B02.tif
-        else:
-            tmp_suffix = parts[1:]  # suffix -> CF_1_Month.10m.2019.04.B02.tif
+        start_idx = 2 if (filename.startswith("S2.") or filename.startswith("HLS.")) else 1
+        tmp_suffix = parts[start_idx:]  # suffix -> CF_1_Month.10m.2019.04.B02.tif
         suffix = ".".join(tmp_suffix)
-        interval_str = ".".join(parts[3:5])  # year.interval -> 2019.04
+        interval_str = ".".join(parts[start_idx + 2:start_idx + 4])  # year.interval -> 2019.04
         n = len(parts)
-        tmp_parts = parts[1:n - 2]  # suffix -> CF_1_Month.10m.2019.04
+        tmp_parts = parts[start_idx:n - 2]  # suffix -> CF_1_Month.10m.2019.04
         comp_interval_suffix = '.'.join(tmp_parts)
         return suffix, interval_str, comp_interval_suffix
 
@@ -306,8 +299,10 @@ class S2CompImgUtil:
 class S2ImgUtil:
     @staticmethod
     def parse_simple_band_name(a_str):
-        band = re.search(S2_SIMPLE_BAND_NAME_REGEX, a_str).group("band")
-        return band
+        m = re.search(S2_SIMPLE_BAND_NAME_REGEX, a_str)
+        if m is not None:
+            return m.group("band")
+        return a_str
 
     @staticmethod
     def parse_sensor(filepath):
@@ -475,6 +470,8 @@ class S2MetaUtil:
 
     @staticmethod
     def get_img_base_info(xml_file, resolution=INT_R10M):
+        if resolution is None:
+            resolution = S2MetaUtil.INT_R10M
         # Parse the XML file
         tree = ET.parse(xml_file)
         root = tree.getroot()
@@ -831,7 +828,10 @@ class HlsImgUtil:
 
     @staticmethod
     def parse_granule(filepath):
-        return re.search(HLS_IMG_REGEX, filepath).group(0)     # group 0 to match the full regex string
+        m = re.search(HLS_DIR_REGEX, filepath)
+        if m is not None:
+            return m.group(0)
+        return re.search(HLS_IMG_REGEX, filepath).group(0)
 
     @staticmethod
     def parse_sensor(filepath):

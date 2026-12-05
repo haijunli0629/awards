@@ -35,8 +35,8 @@ def do(infile, maskfile, outfile, dtype=None, nodata=None, with_overwrite=False)
     basic_cmd = const.GDAL_CALC + ' --overwrite --quiet --format=gtiff --type=%s --NoDataValue=%s ' \
                             '--co="COMPRESS=LZW" --co="PREDICTOR=2" --co="TILED=YES" ' % (dtype, nodata)
     func.mkdir_for_file(outfile)
-    # mask out pixels where mask flag is 1 (cloud) or 255 (nodata)
-    expression = f"A * (B == 0) + {nodata} * logical_or(B == 1, B == 255)"
+    # mask out pixels where mask flag is not 0 (i.e. 1=cloud or 255=nodata)
+    expression = f"numpy.where(B == 0, A, {nodata})"
     cmd_args = '-A %s -B %s --outfile=%s --calc="%s"' % (infile, maskfile, outfile, expression)
     cmd = [basic_cmd + cmd_args]
     logger.debug(f"cmd: {cmd}")
@@ -59,6 +59,7 @@ def main():
                         help="output file")
     parser.add_argument("-n",
                         "--nodata",
+                        type=int,
                         required=False,
                         help="nodata value")
     parser.add_argument("-t",

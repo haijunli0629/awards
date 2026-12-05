@@ -62,7 +62,7 @@ def main():
     parser.add_argument("-rule",
                         "--rule",
                         required=False,
-                        help="composite rule, default: CF_1_Week")
+                        help="composite rule, default: 1w.10m")
     parser.add_argument("-s",
                         "--batch_size_in_height",
                         type=int,
@@ -120,7 +120,7 @@ def main():
     resolution = args.resolution
 
     if rule is None:
-        rule = CompositeFrequency.CF_1_Week.name
+        rule = "1w.10m"
 
     if band_str_list is None:
         raise ValueError(f"band_str_list should be in [{const.STR_ALL_OBS}, {const.STR_VALID_OBS}], "
@@ -163,4 +163,4 @@ if __name__ == '__main__':
 
     except Exception as e:
         logger.exception(e)
-        sys.exit(-1)
+        comm.Abort(1)

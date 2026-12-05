@@ -12,16 +12,18 @@ import logging
 import sys
 from datetime import datetime
 
-from awards.common import const
+from awards.common import const, yml_logging
 from awards.ml.rf import gen_random_pixels
 from awards.util import file_util
 
+yml_logging.setup_logging()
 logger = logging.getLogger(__name__)
 
 
 def do_parallel(tile_id, indir_met, outdir, tgt_file, conf, pos_pct, neg_pct,
                 year, tgt_class, out_nodata=const.Int16_NoData, tgt_code=1,
                 with_overwrite=False, with_exact_met=False):
+    file_util.mkdir(outdir)
     out_csv = f"{outdir}/{tile_id}.p{pos_pct}.n{neg_pct}.{tgt_class}.csv"
     out_sample_tif = f"{outdir}/{tile_id}.p{pos_pct}.n{neg_pct}.{tgt_class}.tif"
     if not with_overwrite and file_util.exists(out_csv) and file_util.exists(out_sample_tif):
@@ -67,10 +69,12 @@ def main():
     parser.add_argument("-pos_pct",
                         "--pos_pct",
                         required=True,
+                        type=float,
                         help="percent of positive class pixels")
     parser.add_argument("-neg_pct",
                         "--neg_pct",
                         required=True,
+                        type=float,
                         help="percent of negative class pixels")
     parser.add_argument("-y",
                         "--year",
@@ -89,6 +93,7 @@ def main():
     parser.add_argument("-nodata",
                         "--nodata",
                         required=False,
+                        type=int,
                         default=const.Int16_NoData,
                         help="no data value")
     parser.add_argument("--with-overwrite",

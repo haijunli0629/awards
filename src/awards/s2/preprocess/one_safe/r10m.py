@@ -81,7 +81,7 @@ def do(safe_dir, with_thumb=False, with_overwrite=False, with_cld_mask=False, wi
 
             if with_cld_mask:
                 logger.debug("r10m, apply msk (%s)..." % band)
-                apply_mask.do(tmp_valid_file, final_cld_msk, outfile)
+                apply_mask.do(tmp_valid_file, final_cld_msk, outfile, with_overwrite=with_overwrite)
             else:
                 # Ensure output .tif is an actual GeoTIFF container (not raw JP2 bytes copied with a .tif extension)
                 file_util.mkdir_for_file(outfile)

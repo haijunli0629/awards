@@ -173,9 +173,25 @@ def send_recv_img(infile, img_width, img_height,
     width = img_width
     height = img_height
     cur_data_dict = {}
+    exp = False
+    exp_msg = None
+    arr2d = None
     if RANK == ROOT:
         logger.info(f"rank {RANK}/{RANK_SIZE}, send_recv_img, read file: {infile}")
-        arr2d = gdal_func.readFile2Arr(infile)
+        try:
+            arr2d = gdal_func.readFile2Arr(infile)
+            if arr2d is None:
+                raise ValueError(f"failed to read image: {infile}")
+        except Exception as e:
+            logger.exception(e)
+            exp = True
+            exp_msg = e
+    exp = COMM.bcast(exp, root=ROOT)
+    exp_msg = COMM.bcast(exp_msg, root=ROOT)
+    if exp:
+        raise exp_msg
+
+    if RANK == ROOT:
         for i in range(0, rank_cnt):
             data_dict = {}
             tmp_batch_idx_in_rank = cal_batch_idx_2d_in_rank(n_batch, n_batch_height, n_batch_width, rank_cnt, i)
@@ -187,17 +203,16 @@ def send_recv_img(infile, img_width, img_height,
                 ysize = min(batch_size_in_height, height - yoff)  # deal with the last batch rows
                 data = arr2d[yoff:yoff + ysize, xoff:xoff + xsize]
                 data_dict[idx.idx] = data
-            if i == 0:
+            if i == ROOT:
                 cur_data_dict = data_dict
                 continue
             else:
                 logger.debug(f"rank {RANK}/{RANK_SIZE}, send data_dict to rank {i}")
-                # COMM.send(data_dict, dest=i)
                 req = COMM.isend(data_dict, dest=i, tag=i)  # nonblocking send
                 req.wait()
     else:
         logger.info(f"rank {RANK}/{RANK_SIZE}, recv, infile: {infile}")
-        cur_data_dict = COMM.recv()  # blocking recv
+        cur_data_dict = COMM.recv(source=ROOT, tag=RANK)  # blocking recv
     return cur_data_dict
 
 
@@ -278,16 +293,6 @@ def extract_tuple_by_doy(data, doy, with_sort=False):
     Sort by rank, filter by given DOY, then sort by idx.idx.
     Returns xoff_list, yoff_list, arr2d_list
     """
-    if with_sort:
-        # Step 1: Sort by rank
-        sorted_data = sorted(data, key=lambda x: x[0])
-    else:
-        sorted_data = data
-
-    for entry in sorted_data:
-        if entry[1][0] == doy:
-            a = entry[1]
-
     # Step 1: Sort outer list by rank
     sorted_data = sorted(data, key=lambda x: x[0])
 
@@ -353,8 +358,8 @@ def gather_and_write_with_doys(send_obj, root, tile, outdir, doys, height, width
                     raise ValueError("length of xoffs (%s) and yoffs (%s) and arr2ds (%s) are not equal" %
                                      (len(xoff_list), len(yoff_list), len(arr2d_list)))
 
-                arr2d_all = np.empty(shape=(height, width))
-                arr2d_all.fill(nodata)
+                arr2d_all = np.full(shape=(height, width), fill_value=(0 if nodata is None else nodata),
+                                    dtype=(arr2d_list[0].dtype if cnt_batch > 0 else np.float64))
                 for i in range(cnt_batch):
                     xoff = xoff_list[i]
                     yoff = yoff_list[i]
@@ -411,8 +416,8 @@ def gather_and_write(send_obj, root, out_tif, height, width, geos, proj, gdal_dt
                 raise ValueError("length of xoffs (%s) and yoffs (%s) and arr2ds (%s) are not equal" %
                                  (len(xoff_list), len(yoff_list), len(arr2d_list)))
 
-            arr2d_all = np.empty(shape=(height, width))
-            arr2d_all.fill(nodata)
+            arr2d_all = np.full(shape=(height, width), fill_value=(0 if nodata is None else nodata),
+                                dtype=(arr2d_list[0].dtype if cnt_batch > 0 else np.float64))
             for i in range(cnt_batch):
                 xoff = xoff_list[i]
                 yoff = yoff_list[i]
@@ -441,8 +446,8 @@ def write_tup_list_to_tif(tup_list, out_tif, height, width, geos, proj, gdal_dty
         raise ValueError("length of xoffs (%s) and yoffs (%s) and arr2ds (%s) are not equal" %
                          (len(xoff_list), len(yoff_list), len(arr2d_list)))
 
-    arr2d_all = np.empty(shape=(height, width))
-    arr2d_all.fill(nodata)
+    arr2d_all = np.full(shape=(height, width), fill_value=(0 if nodata is None else nodata),
+                        dtype=(arr2d_list[0].dtype if cnt_batch > 0 else np.float64))
     for i in range(cnt_batch):
         xoff = xoff_list[i]
         yoff = yoff_list[i]

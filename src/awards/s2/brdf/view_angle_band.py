@@ -23,6 +23,9 @@ logger = logging.getLogger(__name__)
 
 
 def do(xml, outdir, resolution=S2MetaUtil.INT_R10M, band_list=const.S2_SR_LIST, with_overwrite=False):
+    if resolution is None:
+        resolution = S2MetaUtil.INT_R10M
+    res_str = f"{resolution}m"
     # Load the angle observations from the metadata
     tile_prefix = S2MetaUtil.get_simple_tile_base(xml)
     img_info = S2MetaUtil.get_img_base_info(xml, resolution)
@@ -45,9 +48,9 @@ def do(xml, outdir, resolution=S2MetaUtil.INT_R10M, band_list=const.S2_SR_LIST, 
         arr_vaa = vaa_dict[band_name]
 
         # interpolation from 5km to resolution for view zenith/azimuth angle values
-        # rescale as int16
+        # store as UInt16 (0..36000) so azimuths > 327.67 deg never overflow signed Int16
         logger.info("interpolate_2d for vza...")
-        outfile_vza = "%s/%s_%s_%s_%s.tif" % (outdir, tile_prefix, const.ANGLE_VZA, band_name, R10M)
+        outfile_vza = "%s/%s_%s_%s_%s.tif" % (outdir, tile_prefix, const.ANGLE_VZA, band_name, res_str)
         vza_files.append(outfile_vza)
         if not with_overwrite and file_util.exists(outfile_vza):
             logger.warning("the target outfile exists, skip. file: %s" % outfile_vza)
@@ -56,13 +59,13 @@ def do(xml, outdir, resolution=S2MetaUtil.INT_R10M, band_list=const.S2_SR_LIST, 
             arr_vza_intp = c_factor.interp2d_as_int(arr_vza, width, height)
             logger.info("write for vza: %s" % outfile_vza)
             gdal_func.writeArr2Tif(outfile_vza, arr_vza_intp, 1, noData=const.Zero,
-                                   gdal_dtype=gdalconst.GDT_Int16,
+                                   gdal_dtype=gdalconst.GDT_UInt16,
                                    geos=geos,
                                    proj=proj)
             del arr_vza_intp
 
         logger.info("interpolate_2d for vaa...")
-        outfile_vaa = "%s/%s_%s_%s_%s.tif" % (outdir, tile_prefix, const.ANGLE_VAA, band_name, R10M)
+        outfile_vaa = "%s/%s_%s_%s_%s.tif" % (outdir, tile_prefix, const.ANGLE_VAA, band_name, res_str)
         vaa_files.append(outfile_vaa)
         if not with_overwrite and file_util.exists(outfile_vaa):
             logger.warning("the target outfile exists, skip. file: %s" % outfile_vaa)
@@ -70,19 +73,19 @@ def do(xml, outdir, resolution=S2MetaUtil.INT_R10M, band_list=const.S2_SR_LIST, 
             arr_vaa_intp = c_factor.interp2d_as_int(arr_vaa, width, height, is_azimuth=True)
             logger.info("write for vaa: %s" % outfile_vaa)
             gdal_func.writeArr2Tif(outfile_vaa, arr_vaa_intp, 1, noData=const.Zero,
-                                   gdal_dtype=gdalconst.GDT_Int16,
+                                   gdal_dtype=gdalconst.GDT_UInt16,
                                    geos=geos,
                                    proj=proj)
             del arr_vaa_intp
 
-    outfile_vza_mean = "%s/%s_%s_%s.tif" % (outdir, tile_prefix, const.ANGLE_VZA_MEAN, R10M)
+    outfile_vza_mean = "%s/%s_%s_%s.tif" % (outdir, tile_prefix, const.ANGLE_VZA_MEAN, res_str)
     if not with_overwrite and file_util.exists(outfile_vza_mean):
         logger.warning("the target outfile exists, skip. file: %s" % outfile_vza_mean)
     else:
         logger.info("calculate for vza_mean: %s" % outfile_vza_mean)
         rios_impl_brdf.average(vza_files, outfile_vza_mean, x_window_size=X_WINDOW_SIZE, y_window_size=Y_WINDOW_SIZE)
 
-    outfile_vaa_mean = "%s/%s_%s_%s.tif" % (outdir, tile_prefix, const.ANGLE_VAA_MEAN, R10M)
+    outfile_vaa_mean = "%s/%s_%s_%s.tif" % (outdir, tile_prefix, const.ANGLE_VAA_MEAN, res_str)
     if not with_overwrite and file_util.exists(outfile_vaa_mean):
         logger.warning("the target outfile exists, skip. file: %s" % outfile_vaa_mean)
     else:
@@ -107,6 +110,7 @@ def main():
                         "--resolution",
                         required=False,
                         type=int,
+                        default=S2MetaUtil.INT_R10M,
                         help="resolution, default is 10, i.e. 10m")
     args_util.add_arg_for_band_list(parser)
     args_util.add_arg_for_overwrite(parser)

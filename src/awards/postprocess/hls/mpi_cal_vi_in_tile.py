@@ -101,6 +101,8 @@ def add_parser():
                         required=True)
     parser.add_argument('-y',
                         '--year',
+                        type=int,
+                        default=2019,
                         help="year of composite, default is 2019",
                         required=False)
     parser.add_argument('-n',
@@ -138,8 +140,8 @@ def main():
         vi_list = const.VI_BAND_LIST
     else:
         for vi in vi_list:
-            if vi not in const.VI_BAND_LIST:
-                raise ValueError("unknown VI: %s, supported band list: %s" % (vi, const.VI_BAND_LIST))
+            if vi not in const.ALL_VI_BAND_LIST:
+                raise ValueError("unknown VI: %s, supported band list: %s" % (vi, const.ALL_VI_BAND_LIST))
         logger.warning("only cal for VIs: %s" % vi_list)
 
     do_parallel(indir, outdir, tile, year, frequency, nth_of_frequencies, vi_list, with_overwrite)
@@ -156,4 +158,4 @@ if __name__ == '__main__':
         logger.info("done, running_time: %s" % running_time)
     except Exception as e:
         logger.exception(e)
-        sys.exit(-1)
+        comm.Abort(1)

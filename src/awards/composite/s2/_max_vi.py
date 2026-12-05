@@ -7,11 +7,12 @@
 #
 
 import logging
+import sys
 from datetime import datetime
 
 from awards.common import const
 from awards.composite.core.strategy import MetaComposite, NthMaxComposite
-from awards.composite.s2.basic import _median_vi, mpi_band_basic_comp, mpi_band_meta_comp
+from awards.composite.s2 import _median_vi, mpi_band_basic_comp, mpi_band_meta_comp
 from awards.util import args_util, comp_util, file_util
 
 # to add py scripts root dir into system path
@@ -49,6 +50,10 @@ def do(indir, resolution, band_list, nodata_list, frequency, outdir, nth_of_freq
     for band in band_list:
         i += 1
         is_first_band = (i == 1)
+        if band == vi:
+            logger.warning(f"_mpi_band_meta_comp, band ({band}) is the same as vi ({vi}), "
+                           f"it should be processed already, skip.")
+            continue
         logger.info("_mpi_band_meta_comp for band: %s, by rule: %s" % (band, max_composite))
         mpi_band_meta_comp.process_single_band(indir, resolution,
                                                band_name=band,
@@ -77,6 +82,7 @@ def main(vi=const.VI_NDVI):
     nth_of_frequencies = args.nth_of_frequencies
     batch_size_in_height = args.batch_size_in_height
     batch_size_in_width = args.batch_size_in_width
+    with_overwrite = args.with_overwrite
     with_simple_out_band = args.with_simple_out_band
     with_nbar = args.with_nbar
     band_prefix = args.band_prefix
@@ -90,13 +96,19 @@ def main(vi=const.VI_NDVI):
                  % (nth_of_frequencies, resolution, band_list, nodata_list, batch_size_in_height, batch_size_in_width))
 
     if nodata_list is None:
-        nodata_list = [0, const.Int16_NoData]
+        nodata_list = [const.Int16_NoData]
 
     band_list = args_util.determine_s2_band_list(band_list, with_nbar, band_prefix=band_prefix, band_suffix=band_suffix)
-    # vi = f"{vi}{band_suffix}"
-    vi = f"{vi}"
+    if band_prefix and not vi.startswith(band_prefix):
+        vi = f"{band_prefix}{vi}"
+    if band_suffix and not vi.endswith(band_suffix):
+        vi = f"{vi}{band_suffix}"
     do(indir, resolution, band_list, nodata_list, frequency, outdir, nth_of_frequencies,
-       batch_size_in_height, batch_size_in_width, vi, with_simple_out_band)
+       batch_size_in_height=batch_size_in_height,
+       batch_size_in_width=batch_size_in_width,
+       vi=vi,
+       with_overwrite=with_overwrite,
+       with_simple_out_band=with_simple_out_band)
 
 
 if __name__ == '__main__':
@@ -110,8 +122,6 @@ if __name__ == '__main__':
         end_time = datetime.now()
         running_time = end_time - begin_time
         logger.info("mpi_max_vi done, running_time: %s" % running_time)
-
-        import sys
     except Exception as e:
         logger.exception(e)
         exit(-1)

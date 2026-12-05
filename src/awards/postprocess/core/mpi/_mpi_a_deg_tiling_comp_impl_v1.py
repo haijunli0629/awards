@@ -38,6 +38,8 @@ def do(base_indir, base_outdir,
        composite_rule="1m.10m",
        with_overwrite=False,
        batch_size_in_height=None, batch_size_in_width=None):
+    if vi is None:
+        raise ValueError("vi band must be specified for VI-based degree tiling")
     deg_tile = deg_tile.upper()
     all_files = []
     suffix_list = []
@@ -52,7 +54,7 @@ def do(base_indir, base_outdir,
                 continue
             # list files by band name, containing time-series images
             # 51TYN.CF_1_Month.10m.2019.04.B02.tif
-            band_suffix = "%s.tif" % band
+            band_suffix = ".%s.tif" % band
             files = file_util.list_files(indir, band_suffix, recursive=False)
             if len(files) == 0:
                 logger.warning("no files found for deg_tile (%s) by band suffix (%s) in dir (%s), skipping..." %
@@ -68,6 +70,9 @@ def do(base_indir, base_outdir,
             return
 
     all_band_files = list(itertools.chain.from_iterable(all_files))
+    if len(all_band_files) == 0:
+        logger.error("no candidate files found for tile (%s), return..." % deg_tile)
+        return
     comp_interval_suffix_set = set()
     for bandfile in all_band_files:
         filename = file_util.get_filename_in_path(bandfile)
@@ -91,7 +96,8 @@ def do(base_indir, base_outdir,
     example_file = all_band_files[0]
     info = ImgBasicInfo(example_file)
     comp_freq = comp_util.get_composite_frequency_by_str(composite_rule.split('.')[0])  # 1m.10m
-    composite = MedianComposite(comp_freq, invalid_data=[info.nodata])
+    invalid_data = [info.nodata] if info.nodata is not None else []
+    composite = MedianComposite(comp_freq, invalid_data=invalid_data)
 
     # ---------- median composite with NIR to get meta idx/utm list
     logger.info("do_tiling_with_meta_output starting...")
@@ -119,7 +125,7 @@ def do(base_indir, base_outdir,
     logger.info("do_tiling_with_meta_idx starting...")
     i = 0
     cnt = len(files_dict) - len(comp_interval_suffix_set)
-    composite = MetaComposite(comp_freq, invalid_data=[info.nodata])
+    composite = MetaComposite(comp_freq, invalid_data=invalid_data)
     for key, value in files_dict.items():
         # CF_1_Month.10m.2019.04.B02.tif
         suffix = key

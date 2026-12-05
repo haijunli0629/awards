@@ -26,6 +26,7 @@ def get_parent_dirname(path):
 
 
 def read_file_to_arr(infile):
+    res = []
     if infile is not None:
         with open(infile) as file:
             res = file.read().split('\n')
@@ -52,8 +53,7 @@ def rename(src, tgt):
 def read_lines(filename):
     with open(filename) as f:
         content = f.readlines()
-    # you may also want to remove whitespace characters like `\n` at the end of each line
-    content = [x.strip() for x in content if not x.startswith('#')]
+    content = [x.strip() for x in content if x.strip() and not x.lstrip().startswith('#')]
     return content
 
 
@@ -82,7 +82,7 @@ def rmdir(tgt_dir):
 
 def mkdir_for_file(filepath):
     tgt_dir = os.path.dirname(filepath)
-    if not os.path.exists(tgt_dir):
+    if tgt_dir and not os.path.exists(tgt_dir):
         os.makedirs(tgt_dir, exist_ok=True)
 
 
@@ -114,61 +114,65 @@ def select_files(files, suffix):
 
 
 def list_all_files(root):
-    onlyfiles = [join(root, f) for f in listdir(root) if isfile(join(root, f))]
+    onlyfiles = sorted(join(root, f) for f in listdir(root) if isfile(join(root, f)))
     return onlyfiles
 
 
 def list_files_in_pattern(root, pattern, recursive=False):
     filelist = []
     for path, dirs, files in os.walk(str(root)):
-        for file in files:
+        dirs.sort()
+        for file in sorted(files):
             if fnmatch.fnmatch(file, pattern):
                 filelist.append(os.path.join(path, file))
         if not recursive:
             break  # prevent descending into subfolders
 
-    return filelist
+    return sorted(filelist)
 
 
 def list_dirs_in_pattern(root, pattern, recursive=False):
     dirlist = []
     for path, dirs, files in os.walk(str(root)):
-        for a_dir in dirs:
+        dirs.sort()
+        for a_dir in sorted(dirs):
             # print(a_dir)
             if fnmatch.fnmatch(a_dir, pattern):
                 dirlist.append(os.path.join(path, a_dir))
         if not recursive:
             break  # prevent descending into subfolders
 
-    return dirlist
+    return sorted(dirlist)
 
 
 def list_files_start_with(root, prefix, recursive=False):
     filelist = []
     for path, dirs, files in os.walk(str(root)):
-        for file in files:
+        dirs.sort()
+        for file in sorted(files):
             if str(file).startswith(prefix):
                 filelist.append(os.path.join(path, file))
         if not recursive:
             break
 
-    return filelist
+    return sorted(filelist)
 
 
 def list_files_of(root, prefix, suffix, recursive=False):
     filelist = []
     for path, dirs, files in os.walk(str(root)):
-        for file in files:
+        dirs.sort()
+        for file in sorted(files):
             if str(file).startswith(prefix) and str(file).endswith(suffix):
                 filelist.append(os.path.join(path, file))
         if not recursive:
             break
 
-    return filelist
+    return sorted(filelist)
 
 
 def list_files_indir(root):
-    onlyfiles = [join(root, f) for f in listdir(root) if isfile(join(root, f))]
+    onlyfiles = sorted(join(root, f) for f in listdir(root) if isfile(join(root, f)))
     return onlyfiles
 
 
@@ -198,7 +202,7 @@ def scan_dirs(dirname, prefix="", suffix="", recursive=False):
         if folder_name.startswith(prefix) and folder_name.endswith(suffix):
             results.append(path)
     # results = [folder for folder in subfolders if folder.startswith(prefix) and folder.endswith(suffix)]
-    return results
+    return sorted(results)
 
 
 def get_first_filename(root, suffix, recursive=False):

@@ -17,7 +17,7 @@ logger = logging.getLogger(__name__)
 
 
 def get_composite_frequency_by_str(freq_str):
-    comp_freq = FREQUENCY_DICT[freq_str]
+    comp_freq = FREQUENCY_DICT.get(freq_str)
     if comp_freq is None:
         raise ValueError("unsupported frequency: %s \n %s" % (freq_str, const.COMPOSITE_FREQUENCY_USAGE))
     return comp_freq
@@ -55,7 +55,7 @@ def get_comp_intervals(start_intv: CompositeInterval, end_intv: CompositeInterva
     start_freq = start_intv.comp_freq.name
     end_freq = end_intv.comp_freq.name
     if start_freq != end_freq:
-        raise f"start_freq ({start_freq}) != end_freq ({end_freq})"
+        raise ValueError(f"start_freq ({start_freq}) != end_freq ({end_freq})")
 
     res = []
     start_year = start_intv.year
@@ -72,6 +72,8 @@ def get_comp_intervals(start_intv: CompositeInterval, end_intv: CompositeInterva
         for nth in range(start_nth, end_nth + 1):
             candidate_comp_intv = CompositeInterval(start_year, nth, comp_freq)
             res.append(candidate_comp_intv)
+    elif start_year > end_year:
+        raise ValueError(f"start_year ({start_year}) must be <= end_year ({end_year})")
     else:
         for year in range(start_year, end_year + 1):
             if year == start_year:
@@ -116,11 +118,11 @@ def get_candi_comp_intv_for_gap_fill(tgt_comp_intv: CompositeInterval):
         candidate_comp_intv = CompositeInterval(candidate_year, candidate_nth, comp_freq)
         res.append(candidate_comp_intv)  # all candidates including pre/cur/nxt
 
-    sorted(res)
+    res = sorted(res)
     res_pre = res[0: gap_fill_interval]
     n = len(res)
     res_nxt = res[gap_fill_interval + 1: n]
-    return sorted(res), res_pre, res_nxt
+    return res, res_pre, res_nxt
 
 
 def day_of_year_to_date(year, day_of_year, date_fmt='%Y%m%d'):

@@ -19,17 +19,28 @@ FLAG_INVALID = "Invalid"
 
 def do(infile):
     is_valid = True
+    ds = None
     try:
+        gdal.ErrorReset()
         ds = gdal.Open(infile)
-        for i in range(ds.RasterCount):
-            code = ds.GetRasterBand(1).Checksum()
-            err_code = gdal.GetLastErrorType()
-            if err_code != 0:
-                is_valid = False
-                break
+        if ds is None or ds.RasterCount == 0:
+            is_valid = False
+        else:
+            for i in range(ds.RasterCount):
+                band = ds.GetRasterBand(i + 1)
+                if band is None:
+                    is_valid = False
+                    break
+                band.Checksum()
+                err_code = gdal.GetLastErrorType()
+                if err_code != 0:
+                    is_valid = False
+                    break
     except Exception as exp:
         logger.exception(f"exception for infile: {infile}, exp: {exp}")
         is_valid = False
+    finally:
+        ds = None
 
     if is_valid:
         logger.info("validate_tiff, good tiff: %s" % infile)

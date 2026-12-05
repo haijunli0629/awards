@@ -91,7 +91,7 @@ def process_single_band(sat, granule_dirs, infiles,
     n_files = len(infiles)
     if n_granules != n_files:
         logger.error(f"n_granules ({n_granules}) != n_files ({n_files}), out_bandname: {out_bandname}, "
-                     f"granules: {cur_granules}, some band files might be missing! ")
+                     f"granules: {granule_dirs}, some band files might be missing! ")
         return
 
     if n_files == 0:
@@ -113,6 +113,7 @@ def process_single_band(sat, granule_dirs, infiles,
 
     if rank == ROOT:
         logger.info("write meta to file: %s" % meta_files_csv)
+        file_util.mkdir_for_file(meta_files_csv)
         with open(meta_files_csv, 'w') as file:
             file.write("idx,file")
             file.write('\n')
@@ -157,6 +158,7 @@ def process_single_band_deg(sat, infiles,
 
     if rank == ROOT:
         logger.info("write meta to file: %s" % meta_files_csv)
+        file_util.mkdir_for_file(meta_files_csv)
         with open(meta_files_csv, 'w') as file:
             file.write("idx,file")
             file.write('\n')

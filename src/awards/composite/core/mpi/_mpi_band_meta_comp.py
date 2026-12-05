@@ -107,6 +107,8 @@ def process_single_band(sat: Satellite, year, granule_dirs, infiles,
                             if len(ref_files) > 0:
                                 ref_file = ref_files[0]
                                 break
+                    if ref_file is None and len(infiles) > 0:
+                        ref_file = infiles[0]
                     if ref_file is None:
                         raise ValueError("ref_file is none, not a single files found")
 

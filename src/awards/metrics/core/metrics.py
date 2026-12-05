@@ -46,17 +46,23 @@ def _get_first_col_idx_by_vals(arr, vals):
     get the idx in column dimension for given values
     @param arr: 2d-array
     @param vals: 1d-arry of values
-    @return: the column index of a given value for each row
+    @return: the column index of a given value for each row (-1 if target or row is NaN)
     """
     (n_row, n_col) = arr.shape
     out = np.empty((n_row,), dtype=np.int64)
     for i in range(n_row):
         row = arr[i]
         tgt_val = vals[i]
-        cur_idx_min = 0
-        cur_min = abs(row[0] - tgt_val)
+        if math.isnan(tgt_val):
+            out[i] = -1
+            continue
+        cur_idx_min = -1
+        cur_min = np.inf
         for j in range(n_col):
-            tmp_min = abs(row[j] - tgt_val)
+            v = row[j]
+            if math.isnan(v):
+                continue
+            tmp_min = abs(v - tgt_val)
             if tmp_min < cur_min:
                 cur_min = tmp_min
                 cur_idx_min = j
@@ -151,14 +157,17 @@ def av_std_by_col_idx(a_band, a_idx_lower, a_idx_upper, ddof=1):
 @nb.jit(nopython=True, cache=True)
 def reset_arr_by_idx(arr_idx, arr_val):
     (n_row, n_col) = arr_val.shape
+    idx_n_row, idx_n_col = arr_idx.shape
+    if idx_n_row != n_row or idx_n_col != n_col:
+        raise ValueError("arr_idx and arr_val must have matching shapes")
     out = np.empty((n_row, n_col))
     for i in range(n_row):
         for j in range(n_col):
             cur_col_idx = arr_idx[i][j]
-            if math.isnan(cur_col_idx) or cur_col_idx < 0:
+            if math.isnan(cur_col_idx) or cur_col_idx < 0 or cur_col_idx >= n_col:
                 out[i][j] = np.nan
             else:
-                out[i][j] = arr_val[i][cur_col_idx]
+                out[i][j] = arr_val[i][int(cur_col_idx)]
     return out
 
 
@@ -305,12 +314,13 @@ def _get_arr_smax_smin_numba(arr):
     for i in range(n_row):
         row = arr[i]
         row = row[~np.isnan(row)]
-        row_asc = np.sort(row)
-        row_desc = -np.sort(-row)
-        smax = row_asc[:2][-1:][0]
-        smin = row_desc[:2][-1:][0]
-        out_smax[i] = smax
-        out_smin[i] = smin
+        if len(row) < 2:
+            out_smax[i] = np.nan
+            out_smin[i] = np.nan
+        else:
+            row_asc = np.sort(row)
+            out_smin[i] = row_asc[1]
+            out_smax[i] = row_asc[len(row_asc) - 2]
     return out_smax, out_smin
 
 
@@ -451,34 +461,37 @@ def calc_all(df_band: pd.DataFrame, invalid_data: List = None, height=None, widt
     return df_stat_band, df_stat_vi_rank
 
 
-def calc_met_band_vi_rank(df_band: pd.DataFrame, df_vi: pd.DataFrame, invalid_data: List = None, vi="NDVI"):
+def calc_met_band_vi_rank(df_band: pd.DataFrame, df_vi: pd.DataFrame, invalid_data: List = None, vi="NDVI",
+                          vi_invalid_data: List = None):
     logger.info(f"metrics.bands_vi_rank, vi: {vi} ...")
-    df_band = df_band.replace(invalid_data, np.nan)
-    df_vi = df_vi.replace(invalid_data, np.nan)
-    all_nan_idx = df_band[df_band.isnull().all(axis=1)].index
+    if vi_invalid_data is None:
+        vi_invalid_data = invalid_data
+    df_band = nb_util.replace_df(df_band, invalid_data, np.nan)
+    df_vi = nb_util.replace_df(df_vi, vi_invalid_data, np.nan)
+    all_nan_idx = df_band[df_band.isnull().all(axis=1) | df_vi.isnull().all(axis=1).to_numpy()].index
 
     logger.info("sort vi and reset_arr_by_idx for band values...")
-    arr_sorted_vi = np.sort(df_vi.to_numpy(), axis=1)  # sort VI in ascending order for each row, Nan will be at the last
-    arr_sorted_vi_idx = np.argsort(df_vi.to_numpy(), axis=1)  # get corresponding idx for the sorted VI
-    arr_sorted_band = reset_arr_by_idx(arr_sorted_vi_idx, df_band.to_numpy())  # retrieve corresponding band values
+    arr_vi = df_vi.to_numpy(dtype=np.float64)
+    arr_sorted_vi = np.sort(arr_vi, axis=1)  # sort VI in ascending order for each row, Nan will be at the last
+    arr_sorted_vi_idx = np.argsort(arr_vi, axis=1)  # get corresponding idx for the sorted VI
+    arr_sorted_band = reset_arr_by_idx(arr_sorted_vi_idx, df_band.to_numpy(dtype=np.float64))  # retrieve corresponding band values
 
     df_sorted_vi = pd.DataFrame(data=arr_sorted_vi, columns=df_vi.columns)
-    # df_sorted_band = pd.DataFrame(data=arr_sorted_band, columns=df_band.columns)
-
-    # df_stat = pd.DataFrame(index=df_sorted_band.index)
     df_stat = pd.DataFrame(index=df_band.index)
+    valid_obs = np.sum(np.isfinite(arr_sorted_vi), axis=1)
+    valid_obs_safe = np.maximum(valid_obs, 1)
 
     # -------------------------------------------------- get column idx of all metrics based on VI ranking
     logger.info("cal VI percentiles and get corresponding band values in groups...")
-    df_all_idx = pd.DataFrame()
-    df_vi_stat = pd.DataFrame()
+    df_all_idx = pd.DataFrame(index=df_band.index)
+    df_vi_stat = pd.DataFrame(index=df_band.index)
     for key, val in PERCENTILES_DICT.items():  # percentiles
         logger.info(f"per_key: {key}, per_val: {val}, vi: {vi}")
         per_name = key
         per_val = val
         vals = nb_util.nan_percentile(a=arr_sorted_vi, q=per_val, axis=1).round()  # get quantile value in VI
         df_vi_stat[per_name] = vals
-        arr_idx_per = _get_first_col_idx_by_vals(arr_sorted_vi, vals)  # get corresponding column idx in Band df
+        arr_idx_per = np.where(valid_obs > 0, np.around((valid_obs_safe - 1) * (per_val / 100.0)).astype(np.int64), -1)
         df_all_idx[per_name] = arr_idx_per  # get corresponding column idx in Band df
         # band values corresponding to idx of the percentiles of VI
         df_stat[f"{per_name}.{vi}"] = nb_util.retrieve_val_by_col_idx(arr_sorted_band, arr_idx_per).round()
@@ -487,13 +500,13 @@ def calc_met_band_vi_rank(df_band: pd.DataFrame, df_vi: pd.DataFrame, invalid_da
     # sort to get the 2nd max
     arr_vi_smax, arr_vi_smin, arr_vi_smax_idx, arr_vi_smin_idx = get_arr_nmax_nmin(df_sorted_vi, nth=2)
     df_vi_stat[const.M_2ND_MAX] = arr_vi_smax
-    arr_idx_2nd_max = _get_first_col_idx_by_vals(arr_sorted_vi, arr_vi_smax)
+    arr_idx_2nd_max = np.where(valid_obs >= 2, valid_obs - 2, -1).astype(np.int64)
     df_all_idx[const.M_2ND_MAX] = arr_idx_2nd_max
     df_stat[f"{const.M_2ND_MAX}.{vi}"] = nb_util.retrieve_val_by_col_idx(arr_sorted_band, arr_idx_2nd_max).round()
 
     # sort to get the 2nd min
     df_vi_stat[const.M_2ND_MIN] = arr_vi_smin
-    arr_idx_2nd_min = _get_first_col_idx_by_vals(arr_sorted_vi, arr_vi_smin)
+    arr_idx_2nd_min = np.where(valid_obs >= 2, 1, -1).astype(np.int64)
     df_all_idx[const.M_2ND_MIN] = arr_idx_2nd_min
     df_stat[f"{const.M_2ND_MIN}.{vi}"] = nb_util.retrieve_val_by_col_idx(arr_sorted_band, arr_idx_2nd_min).round()
 
@@ -532,14 +545,13 @@ def calc_met_band_vi_rank_by_idx(df_band: pd.DataFrame, arr_sorted_vi_idx, df_al
                                  invalid_data: List = None, vi="ndvi"):
     logger.info(f"metrics.calc_met_band_vi_rank_by_idx, vi: {vi} ...")
     df_band = nb_util.replace_df(df_band, invalid_data, np.nan)
-    invalid_vi_mask = (df_all_idx < 0).any(axis=1)
+    invalid_vi_mask = (df_all_idx < 0).all(axis=1)
     all_nan_idx = df_band[df_band.isnull().all(axis=1) | invalid_vi_mask.to_numpy()].index
 
     logger.info("sort vi and reset_arr_by_idx for band values...")
-    arr_sorted_band = reset_arr_by_idx(arr_sorted_vi_idx, df_band.to_numpy())  # retrieve corresponding band values
+    arr_sorted_band = reset_arr_by_idx(arr_sorted_vi_idx, df_band.to_numpy(dtype=np.float64))  # retrieve corresponding band values
 
-    df_sorted_band = pd.DataFrame(data=arr_sorted_band, columns=df_band.columns)
-    df_stat = pd.DataFrame(index=df_sorted_band.index)
+    df_stat = pd.DataFrame(index=df_band.index)
 
     # -------------------------------------------------- get column idx of all metrics based on VI ranking
     logger.info("get band values in groups corresponding to percentiles of VI by df_all_idx...")
@@ -622,35 +634,27 @@ def get_band_vi_rank_idx(df_vi: pd.DataFrame, invalid_data: List = None, height=
     arr_band_vals_3d = np.reshape(arr_sorted_vi.copy().T, (-1, height, width))
     out_arr_per = _nan_percentile(arr_band_vals_3d, q=list(PERCENTILES_DICT.values()))
     size = height * width
+    valid_obs = np.sum(np.isfinite(arr_sorted_vi), axis=1)
+    valid_obs_safe = np.maximum(valid_obs, 1)
     i = 0
     for key, val in PERCENTILES_DICT.items():  # percentiles
         vals = np.reshape(out_arr_per[i], (size,))
         df_vi_stat[key] = vals
-        arr_idx_per = _get_first_col_idx_by_vals(arr_sorted_vi, vals)  # get corresponding column idx in Band df
-        df_all_idx[key] = arr_idx_per  # get corresponding column idx in Band df
+        # Exact sorted-rank position avoids collapsing tied VI quantiles and handles all-NaN cleanly
+        arr_idx_per = np.where(valid_obs > 0, np.around((valid_obs_safe - 1) * (val / 100.0)).astype(np.int64), -1)
+        df_all_idx[key] = arr_idx_per
         i += 1
     logger.info("get percentiles/2nd-max/2nd-min stats values 3d done ...")
-
-    # slower option
-    # logger.info("get percentiles/2nd-max/2nd-min stats values nb_util...")
-    # for key, val in PERCENTILES_DICT.items():  # percentiles
-    #     per_name = key
-    #     per_val = val
-    #     vals = nb_util.nan_percentile(a=arr_sorted_vi, q=per_val, axis=1)  # get quantile value in VI
-    #     df_vi_stat[per_name] = vals
-    #     arr_idx_per = _get_first_col_idx_by_vals(arr_sorted_vi, vals)  # get corresponding column idx in Band df
-    #     df_all_idx[per_name] = arr_idx_per  # get corresponding column idx in Band df
-    # logger.info("get percentiles/2nd-max/2nd-min stats values nb_util done ...")
 
     logger.info("cal 2nd-max/2nd-min...")
     arr_vi_smax, arr_vi_smin, arr_vi_smax_idx, arr_vi_smin_idx = get_arr_nmax_nmin(df_sorted_vi, nth=2)
 
     df_vi_stat[const.M_2ND_MAX] = arr_vi_smax
-    arr_idx_2nd_max = _get_first_col_idx_by_vals(arr_sorted_vi, arr_vi_smax)
+    arr_idx_2nd_max = np.where(valid_obs >= 2, valid_obs - 2, -1).astype(np.int64)
     df_all_idx[const.M_2ND_MAX] = arr_idx_2nd_max
 
     df_vi_stat[const.M_2ND_MIN] = arr_vi_smin
-    arr_idx_2nd_min = _get_first_col_idx_by_vals(arr_sorted_vi, arr_vi_smin)
+    arr_idx_2nd_min = np.where(valid_obs >= 2, 1, -1).astype(np.int64)
     df_all_idx[const.M_2ND_MIN] = arr_idx_2nd_min
 
     # ---------- reset NoData for all-nan pixels
@@ -747,7 +751,7 @@ def calc_metrics_all_in_batch(img_space: ImgSpace, dict_vi_info: dict, batch_idx
     info = img_space.info
     width = info.width
     height = info.height
-    nodata = [int(info.nodata)] if invalid_data is None else list(invalid_data)
+    nodata = ([int(info.nodata)] if info.nodata is not None else []) if invalid_data is None else list(invalid_data)
 
     i = 0
     cnt = len(batch_idx_in_rank)
@@ -774,27 +778,23 @@ def calc_metrics_all_in_batch(img_space: ImgSpace, dict_vi_info: dict, batch_idx
         # df_band = _mpi_band.validate_df_input(df_band, invalid_data)  # remove rows with all Nan
         arr_input_idx = df_band.index  # initial index
 
-        logger.info(f"get vi info tuple from dict for idx {idx.idx}...")
-        df_vi, arr_sorted_vi_idx, df_all_idx, df_vi_stat = dict_vi_info.get(idx.idx)
-        if len(df_vi) != len(arr_input_idx):
-            raise ValueError(f"the length of df_vi ({len(df_vi)}) != the length of df_band ({len(df_band)}), "
-                             f"after _mpi_band.validate_df_input")
+        if with_vi_rank:
+            logger.info(f"get vi info tuple from dict for idx {idx.idx}...")
+            df_vi, arr_sorted_vi_idx, df_all_idx, df_vi_stat = dict_vi_info.get(idx.idx)
+            if len(df_vi) != len(arr_input_idx):
+                raise ValueError(f"the length of df_vi ({len(df_vi)}) != the length of df_band ({len(df_band)}), "
+                                 f"after _mpi_band.validate_df_input")
+        else:
+            arr_sorted_vi_idx, df_all_idx = None, None
 
         tmp_df_stat_band, tmp_df_stat_vi_rank = calc_all(
             df_band, nodata, ysize, xsize, arr_sorted_vi_idx, df_all_idx, vi, with_vi_rank)
 
-        # TMP CODE
-        # outdir = r"Z:\data\HLS.out\test.stat.C30.med.deg.fill.met.tmp.N40W100.nodata.fix.batch\2021.01-2021.52\N40W100\CF_1_Week"
-        # file_util.mkdir(outdir)
-        # df_band.head(1000).to_csv(f"{outdir}/df_band.csv", index=False, header=True, sep=',')
-        # df_vi.head(1000).to_csv(f"{outdir}/df_vi.csv", index=False, header=True, sep=',')
-        # df_all_idx.head(1000).to_csv(f"{outdir}/df_all_idx.csv", index=False, header=True, sep=',')
-
         for col in tmp_df_stat_band:
             tmp_comp_val = tmp_df_stat_band[col].to_numpy()
-            # restore composite values
+            # restore composite values as signed int16 so Int16_NoData (-32768) and signed metrics never wrap uint16
             restored_comp_val = rf_util.restore_pred(ini_rows, tmp_comp_val, arr_input_idx,
-                                                     nodata=const.Int16_NoData, dtype=info.dtype)
+                                                     nodata=const.Int16_NoData, dtype=np.int16)
 
             tmp_comp_val_2d = np.reshape(restored_comp_val, (ysize, xsize))
             if col in dict_val_tup_list_band.keys():

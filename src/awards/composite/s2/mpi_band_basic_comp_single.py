@@ -58,6 +58,10 @@ def process_single_band(indir, resolution, band_name,
         files.append(tmp_files[0])
         granule_dirs.append(tmp_granule_dirs[0])
 
+    if len(files) == 0:
+        logger.warning(f"no files found in dir ({indir}) for range [{nth_start}, {nth_end}], skip.")
+        return
+
     # N19E109.CF_1_Month.10m.2019.10.B08.tif
     sample_file = files[0]
     filename = file_util.get_filename_in_path(sample_file)
@@ -95,6 +99,10 @@ def process_single_band_deg(indir, resolution, band_name,
         if len(tmp_files) != 1:
             raise ValueError(f"must be only 1 file in dir ({indir} with suffix: {suffix}: files: {tmp_files}")
         files.append(tmp_files[0])
+
+    if len(files) == 0:
+        logger.warning(f"no files found in dir ({indir}) for range [{nth_start}, {nth_end}], skip.")
+        return
 
     # N19E109.CF_1_Month.10m.2019.10.B08.tif
     sample_file = files[0]

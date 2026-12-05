@@ -157,8 +157,7 @@ class RfMultiDirImgSpace:
                 i += 1
 
         if len(self.tif_paths) == 0:
-            logger.error(f"read_basic_info error, no tif files found in all indir: {self.indir_dict.keys()}")
-            return
+            raise ValueError(f"no tif files found in indir_dict: {self.indir_dict}")
 
         if self.target_file is not None:
             if not file_util.exists(self.target_file):
@@ -189,12 +188,14 @@ class RfMultiDirImgSpace:
         # read the first file to determine the length
         ds = gdal.Open(self.tif_paths[0])
         arr_1d = readDs2Arr1D(ds, 1, xoff=xoff, yoff=yoff, xsize=xsize, ysize=ysize)
+        ds = None
         cnt_read = len(arr_1d)
 
         for tif_path in self.tif_paths:
             logger.debug("reading file %s/%s: %s" % (i + 1, count, tif_path))
             ds = gdal.Open(tif_path)
             arr_1d = readDs2Arr1D(ds, 1, xoff=xoff, yoff=yoff, xsize=xsize, ysize=ysize)
+            ds = None
             cur_cnt_read = len(arr_1d)
             if cur_cnt_read != cnt_read:
                 raise ValueError(f"cur_cnt_read ({cur_cnt_read}) != cnt_read ({cnt_read}), infile: {tif_path}")
@@ -244,8 +245,12 @@ class TfMultiDirImgSpace(RfMultiDirImgSpace):
         df[COL_TILE_CTR_LON] = self.tile_ctr_lon
         df[COL_TILE_CTR_LAT] = self.tile_ctr_lat
 
+        # Resolve effective window dimensions when reading full image / remainder
+        eff_ysize = (self.info.height - yoff) if ysize is None else ysize
+        eff_xsize = (self.info.width - xoff) if xsize is None else xsize
+
         # Get 2D row and column indices for each pixel in the full image
-        rows, cols = np.indices((ysize, xsize))
+        rows, cols = np.indices((eff_ysize, eff_xsize))
         rows += yoff
         cols += xoff
         df[COL_IDX_ROW] = rows.flatten()
@@ -379,8 +384,7 @@ class RfMetMultiDirImgSpace:
                 i += 1
 
         if len(self.tif_paths) == 0:
-            logger.error(f"read_basic_info error, no tif files found in all indir: {self.indir_dict.keys()}")
-            return
+            raise ValueError(f"no tif files found in indir_dict: {self.indir_dict}")
 
         if self.target_file is not None:
             if not file_util.exists(self.target_file):
@@ -409,6 +413,7 @@ class RfMetMultiDirImgSpace:
         for tif_path in self.tif_paths:
             ds = gdal.Open(tif_path)
             arr_1d = readDs2Arr1D(ds, 1, xoff=xoff, yoff=yoff, xsize=xsize, ysize=ysize)
+            ds = None
             # arr_1d = arr_1d.astype(self.info.dtype) # features may have different dtypes, e.g., aspect/slope UInt16
             data_dict[self.feats[i]] = arr_1d
             logger.debug("reading file %s/%s: %s, len_arr_1d: %s" % (i + 1, count, tif_path, len(arr_1d)))
@@ -575,8 +580,7 @@ class RfMetBufMultiDirImgSpace:
                 i += 1
 
         if len(self.tif_paths) == 0:
-            logger.error(f"read_basic_info error, no tif files found in all indir: {self.indir_dict.keys()}")
-            return
+            raise ValueError(f"no tif files found in indir_dict: {self.indir_dict}")
 
         if self.target_file is not None:
             if not file_util.exists(self.target_file):
@@ -588,7 +592,24 @@ class RfMetBufMultiDirImgSpace:
     def read_basic_info(self):
         if self.is_basic_read:
             return
-        self.info = ImgBasicInfo(self.tif_paths[0])
+        info = ImgBasicInfo(self.tif_paths[0])
+        # MET rasters have a 2-pixel buffer cropped in read_as_df(); adjust info to match cropped output grid
+        if info.width >= ard_util.TILE_SIDE + 2 * ard_util.TILE_BUFFER and \
+                info.height >= ard_util.TILE_SIDE + 2 * ard_util.TILE_BUFFER and info.geos is not None:
+            buf = ard_util.TILE_BUFFER
+            g = info.geos
+            info.geos = (
+                g[0] + buf * g[1] + buf * g[2],
+                g[1],
+                g[2],
+                g[3] + buf * g[4] + buf * g[5],
+                g[4],
+                g[5],
+            )
+            info.width = ard_util.TILE_SIDE
+            info.height = ard_util.TILE_SIDE
+            info.size = info.width * info.height
+        self.info = info
         self.is_basic_read = True
 
     def read_as_df(self):
@@ -604,6 +625,7 @@ class RfMetBufMultiDirImgSpace:
             ds = gdal.Open(tif_path)
             arr_1d = readDs2Arr1D(ds, 1, xoff=ard_util.TILE_BUFFER, yoff=ard_util.TILE_BUFFER,
                                   xsize=ard_util.TILE_SIDE, ysize=ard_util.TILE_SIDE)
+            ds = None
             # arr_1d = arr_1d.astype(self.info.dtype) # features may have different dtypes, e.g., aspect/slope UInt16
             data_dict[feat] = arr_1d
             logger.debug("reading file %s/%s: %s, len_arr_1d: %s" % (i + 1, count, tif_path, len(arr_1d)))
@@ -615,6 +637,7 @@ class RfMetBufMultiDirImgSpace:
         for feat, tif_path in self.tif_paths_dem_dict.items():
             ds = gdal.Open(tif_path)
             arr_1d = readDs2Arr1D(ds, 1)
+            ds = None
             # arr_1d = arr_1d.astype(self.info.dtype) # features may have different dtypes, e.g., aspect/slope UInt16
             data_dict[feat] = arr_1d
             logger.debug("reading file %s/%s: %s, len_arr_1d: %s" % (i + 1, count, tif_path, len(arr_1d)))
@@ -786,8 +809,7 @@ class RfMetMultiSatDirImgSpace:
                 i += 1
 
         if len(self.tif_paths) == 0:
-            logger.error(f"read_basic_info error, no tif files found in all indir: {self.indir_dict.keys()}")
-            return
+            raise ValueError(f"no tif files found in indir_dict: {self.indir_dict}")
 
         if self.target_file is not None:
             if not file_util.exists(self.target_file):
@@ -816,6 +838,7 @@ class RfMetMultiSatDirImgSpace:
         for tif_path in self.tif_paths:
             ds = gdal.Open(tif_path)
             arr_1d = readDs2Arr1D(ds, 1, xoff=xoff, yoff=yoff, xsize=xsize, ysize=ysize)
+            ds = None
             # arr_1d = arr_1d.astype(self.info.dtype) # features may have different dtypes, e.g., aspect/slope UInt16
             data_dict[self.feats[i]] = arr_1d
             logger.debug("reading file %s/%s: %s, len_arr_1d: %s" % (i + 1, count, tif_path, len(arr_1d)))

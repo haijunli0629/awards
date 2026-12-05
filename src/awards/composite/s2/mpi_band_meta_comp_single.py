@@ -63,6 +63,10 @@ def process_single_band(indir, resolution, band_name,
                              f"granule_dirs: {tmp_granule_dirs}")
         granule_dirs.append(tmp_granule_dirs[0])
 
+    if len(files) == 0:
+        logger.warning(f"no files found in dir ({indir}) for range [{nth_start}, {nth_end}], skip.")
+        return
+
     # N19E109.CF_1_Month.10m.2019.10.B08.tif
     sample_file = files[0]
     filename = file_util.get_filename_in_path(sample_file)
@@ -83,3 +87,46 @@ def process_single_band(indir, resolution, band_name,
                                                    batch_size_in_width=batch_size_in_width,
                                                    with_overwrite=with_overwrite,
                                                    with_invalid=with_invalid)
+
+
+def process_single_band_deg(indir, resolution, band_name,
+                            composite: MetaComposite,
+                            outdir,
+                            nth_start,
+                            nth_end,
+                            batch_size_in_height,
+                            batch_size_in_width,
+                            with_overwrite=False,
+                            with_invalid=False):
+    # N18E108.CF_1_Month.10m.2019.10.B02.tif
+    files = []
+    suffix = ""
+    for i in np.arange(nth_start, nth_end + 1):
+        suffix = f"{i:02d}.{band_name}.tif"
+        tmp_files = file_util.list_files(indir, suffix, recursive=True)
+        if len(tmp_files) != 1:
+            raise ValueError(f"must be only 1 file in dir ({indir} with suffix: {suffix}: files: {tmp_files}")
+        files.append(tmp_files[0])
+
+    if len(files) == 0:
+        logger.warning(f"no files found in dir ({indir}) for range [{nth_start}, {nth_end}], skip.")
+        return
+
+    sample_file = files[0]
+    filename = file_util.get_filename_in_path(sample_file)
+    tile = S2DegCompImgUtil.parse_tile(filename)
+    year = S2DegCompImgUtil.parse_year(filename)
+    comp_name = composite.rule.name
+    basename = "%s.%s.%s.%s.%s" % (tile, comp_name, resolution, year, f"{nth_start:02d}_{nth_end:02d}")
+
+    _mpi_band_meta_comp_single.process_single_band_deg(sat=Satellite.S2,
+                                                       infiles=files,
+                                                       in_suffix=suffix,
+                                                       outdir=outdir,
+                                                       out_prefix=basename,
+                                                       out_bandname=band_name,
+                                                       composite=composite,
+                                                       batch_size_in_height=batch_size_in_height,
+                                                       batch_size_in_width=batch_size_in_width,
+                                                       with_overwrite=with_overwrite,
+                                                       with_invalid=with_invalid)

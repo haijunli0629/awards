@@ -50,7 +50,10 @@ def process_single_band(indir, resolution, band_name, composite: Composite, outd
 
     # T51TYN_20190506T022551_B01_60m.tif
     suffix = "_{0}_{1}.tif".format(band_name, resolution)
-    files = file_util.list_files(indir, suffix, recursive=True)  # list all band file paths
+    files = None
+    if rank == ROOT:
+        files = file_util.list_files(indir, suffix, recursive=True)  # list all band file paths
+    files = comm.bcast(files, root=ROOT)
 
     if len(files) == 0:
         logger.warning("no files found in dir [%s] with suffix [%s] by composite [%s], skip." %

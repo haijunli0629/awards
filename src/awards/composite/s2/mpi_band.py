@@ -80,7 +80,7 @@ def process_single_band(indir, resolution, band_name,
         else:
             logger.info("no target months provided, search candidates in indir recursively: %s" % indir)
             files = file_util.list_files(indir, suffix, recursive=True)  # list all band file paths
-            granule_dirs = file_util.list_dirs(indir, SAFE_SUFFIX, recursive=False)  # list all band file paths
+            granule_dirs = file_util.list_dirs(indir, SAFE_SUFFIX, recursive=True)  # list all band file paths
 
     granule_dirs = comm.bcast(granule_dirs, root=ROOT)
     files = comm.bcast(files, root=ROOT)

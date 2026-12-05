@@ -83,8 +83,7 @@ def do(safe_dir, with_thumb=False, with_overwrite=False, with_cld_mask=False, wi
                 tmp_masked = fp.name
                 if with_cld_mask:
                     logger.debug("r20m, apply msk (%s)..." % band)
-                    # apply_mask.do(tmp_valid_file, final_cld_msk, tmp_masked)
-                    apply_mask.do(tmp_valid_file, final_cld_msk, tmp_masked)
+                    apply_mask.do(tmp_valid_file, final_cld_msk, tmp_masked, with_overwrite=True)
                 else:
                     shutil.copyfile(tmp_valid_file, tmp_masked)
 

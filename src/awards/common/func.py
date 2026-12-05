@@ -9,6 +9,7 @@
 import logging
 import os
 import os.path
+import shutil
 import subprocess
 from datetime import datetime
 from subprocess import PIPE, STDOUT, Popen
@@ -91,12 +92,15 @@ def mkdir(tgt_dir):
 
 def rmdir(tgt_dir):
     if os.path.exists(tgt_dir):
-        os.remove(tgt_dir)
+        if os.path.isdir(tgt_dir):
+            shutil.rmtree(tgt_dir)
+        else:
+            os.remove(tgt_dir)
 
 
 def mkdir_for_file(filepath):
     tgt_dir = os.path.dirname(filepath)
-    if not os.path.exists(tgt_dir):
+    if tgt_dir and not os.path.exists(tgt_dir):
         os.makedirs(tgt_dir, exist_ok=True)
 
 
@@ -164,7 +168,7 @@ def run_cmd(cmd, shell=False, with_exception=True):
 
 def _run_process_with_output_realtime(process: subprocess):
     while True:
-        line = process.stdout.readline().rstrip().decode("utf-8")
-        if not line:
+        raw = process.stdout.readline()
+        if not raw:
             break
-        yield line
+        yield raw.rstrip().decode("utf-8", errors="replace")

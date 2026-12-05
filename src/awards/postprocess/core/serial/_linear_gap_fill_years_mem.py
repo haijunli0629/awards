@@ -50,31 +50,40 @@ def _write_output(img_space: LinearGapFillImgYearsSpace, res_tup_list, idx_tup_l
         mpi_util.write_tup_list_to_tif(res_tup_list, out_tif, height=info.height, width=info.width,
                                        geos=info.geos, proj=info.proj, gdal_dtype=info.gdal_dtype, nodata=info.nodata)
 
-    if not with_overwrite and file_util.exists(out_meta_idx):
-        logger.warning(f"out_meta_idx exists: {out_meta_idx}")
-    else:
-        info = img_space.meta_idx_info
-        mpi_util.write_tup_list_to_tif(idx_tup_list, out_meta_idx, height=info.height, width=info.width,
-                                       geos=info.geos, proj=info.proj, gdal_dtype=info.gdal_dtype, nodata=info.nodata)
+    if out_meta_idx is not None:
+        if not with_overwrite and file_util.exists(out_meta_idx):
+            logger.warning(f"out_meta_idx exists: {out_meta_idx}")
+        else:
+            info = img_space.meta_idx_info
+            mpi_util.write_tup_list_to_tif(idx_tup_list, out_meta_idx, height=info.height, width=info.width,
+                                           geos=info.geos, proj=info.proj, gdal_dtype=info.gdal_dtype, nodata=info.nodata)
 
-    if not with_overwrite and file_util.exists(out_meta_doy):
-        logger.warning(f"out_meta_doy exists: {out_meta_doy}")
-    else:
-        info = img_space.meta_doy_info
-        mpi_util.write_tup_list_to_tif(doy_tup_list, out_meta_doy, height=info.height, width=info.width,
-                                       geos=info.geos, proj=info.proj, gdal_dtype=info.gdal_dtype, nodata=info.nodata)
+    if out_meta_doy is not None:
+        if not with_overwrite and file_util.exists(out_meta_doy):
+            logger.warning(f"out_meta_doy exists: {out_meta_doy}")
+        else:
+            info = img_space.meta_doy_info
+            mpi_util.write_tup_list_to_tif(doy_tup_list, out_meta_doy, height=info.height, width=info.width,
+                                           geos=info.geos, proj=info.proj, gdal_dtype=info.gdal_dtype, nodata=info.nodata)
 
 
-def _copy(in_img: CompImg, out_img: CompImg):
-    file_util.mkdir_for_file(out_img.band_file)
-    file_util.mkdir_for_file(out_img.idx_file)
-    file_util.mkdir_for_file(out_img.doy_file)
-    file_util.mkdir_for_file(out_img.granule_file)
-
-    shutil.copyfile(in_img.band_file, out_img.band_file)
-    shutil.copyfile(in_img.idx_file, out_img.idx_file)
-    shutil.copyfile(in_img.doy_file, out_img.doy_file)
-    shutil.copyfile(in_img.granule_file, out_img.granule_file)
+def _copy(in_img: CompImg, out_img: CompImg, with_overwrite=False):
+    if in_img is None:
+        logger.warning(f"input CompImg is None, cannot copy to {out_img.band_file}")
+        return
+    for src, dst in (
+        (in_img.band_file, out_img.band_file),
+        (in_img.idx_file, out_img.idx_file),
+        (in_img.doy_file, out_img.doy_file),
+        (in_img.granule_file, out_img.granule_file),
+    ):
+        if src is None or dst is None or not file_util.exists(src):
+            continue
+        if not with_overwrite and file_util.exists(dst):
+            logger.warning(f"output file exists, skip copy: {dst}")
+            continue
+        file_util.mkdir_for_file(dst)
+        shutil.copyfile(src, dst)
 
 
 def _gap_fill_in_batch(img_space: LinearGapFillImgYearsSpace, out_comp_imgs: List[CompImg] = None,
@@ -113,8 +122,8 @@ def _gap_fill_in_batch(img_space: LinearGapFillImgYearsSpace, out_comp_imgs: Lis
         for tgt_intv in tgt_comp_intvs:
             cnt_cur += 1
             logger.info(f"batch_idx: {i}/{cnt}, do_fill_gap for interval {cnt_cur}/{cnt_tgt}: {tgt_intv}")
-            if (img_space.min_candi_comp_intv == tgt_intv or img_space.max_candi_comp_intv == tgt_intv):
-                logger.warning(f"tgt_comp_intv: ({tgt_intv}), can not apply linear interpolation to the fist/last "
+            if (tgt_intv <= img_space.min_candi_comp_intv or tgt_intv >= img_space.max_candi_comp_intv):
+                logger.warning(f"tgt_comp_intv: ({tgt_intv}), can not apply linear interpolation to the first/last "
                                f"composite within the candi_comp_intvs ({img_space.candi_comp_intvs}), skipping")
                 continue
 
@@ -142,12 +151,15 @@ def _gap_fill_in_batch(img_space: LinearGapFillImgYearsSpace, out_comp_imgs: Lis
         intv = out_img.comp_intv
         intv_str = intv.to_string()
         logger.info(f"write all output images, intv: {intv_str}")
-        if intv == img_space.min_candi_comp_intv or intv == img_space.max_candi_comp_intv:
+        if intv <= img_space.min_candi_comp_intv or intv >= img_space.max_candi_comp_intv:
             logger.info(f"skipped boundary : {intv}, copy from deg directly...")
             in_img = img_space.get_comp_img_by_intv(intv)
-            _copy(in_img, out_img)
+            _copy(in_img, out_img, with_overwrite=with_overwrite)
             continue
         res_tup_list = dict_intv_res.get(intv_str)
+        if res_tup_list is None:
+            logger.warning(f"no gap-filled result for intv {intv_str}, skip writing")
+            continue
         idx_tup_list = dict_intv_idx.get(intv_str)
         doy_tup_list = dict_intv_doy.get(intv_str)
         out_tif = out_img.band_file
@@ -156,7 +168,11 @@ def _gap_fill_in_batch(img_space: LinearGapFillImgYearsSpace, out_comp_imgs: Lis
         _write_output(img_space, res_tup_list, idx_tup_list, doy_tup_list,
                       out_tif, out_meta_idx, out_meta_doy, with_overwrite)
         in_img = img_space.get_comp_img_by_intv(intv)
-        shutil.copyfile(in_img.granule_file, out_img.granule_file)
+        if in_img is not None and in_img.granule_file and out_img.granule_file \
+                and file_util.exists(in_img.granule_file):
+            if with_overwrite or not file_util.exists(out_img.granule_file):
+                file_util.mkdir_for_file(out_img.granule_file)
+                shutil.copyfile(in_img.granule_file, out_img.granule_file)
 
     dict_intv_res = None
     dict_intv_idx = None

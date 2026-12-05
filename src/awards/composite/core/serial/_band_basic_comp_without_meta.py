@@ -17,7 +17,7 @@ from awards.common import const, gdal_func
 from awards.common.const import Satellite
 from awards.common.img import ImgSpace
 from awards.composite.core.mpi import _mpi_band
-from awards.composite.core.strategy import Composite
+from awards.composite.core.strategy import CntComposite, Composite, SumComposite
 from awards.util import comp_util, file_util, mpi_util, rf_util
 from awards.util.rs_file_util import DirUtil, ImgUtil
 
@@ -92,11 +92,19 @@ def process_single_band(sat: Satellite, year, granule_dirs, infiles,
                         if len(ref_files) > 0:
                             ref_file = ref_files[0]
                             break
+                if ref_file is None and len(infiles) > 0:
+                    ref_file = infiles[0]
                 if ref_file is None:
                     raise ValueError("ref_file is none, not a single files found")
 
-                if is_first_band:
-                    logger.warning(f"write empty comp_outfile: {comp_outfile}")
+                logger.warning(f"write empty comp_outfile: {comp_outfile}")
+                if isinstance(composite, (CntComposite, SumComposite)):
+                    out_gd = gdal.GDT_Int16
+                    out_nd = const.Zero if replace_nodata_with_zero else const.Int16_NoData
+                    gdal_func.writeConstValArr2Tif(ref_file, comp_outfile, gdal_dtype=out_gd,
+                                                   const_val=(const.Zero if replace_nodata_with_zero else out_nd),
+                                                   noData=const.Int16_NoData)
+                else:
                     gdal_func.writeNoDataArr2Tif(ref_file, comp_outfile)
             continue
 
@@ -127,6 +135,10 @@ def _core_do(img_space: ImgSpace, comp_out_tif=None, batch_size_in_height=None, 
     rank = 0
     batch_idx_in_rank = mpi_util.cal_batch_idx_2d_in_rank(n_batch, n_batch_height, n_batch_width, rank_size, rank)
 
+    is_cnt = isinstance(composite, (CntComposite, SumComposite))
+    out_gdal_dtype = gdal.GDT_Int16 if is_cnt else info.gdal_dtype
+    out_nodata = const.Int16_NoData if is_cnt else info.nodata
+
     # ============== prediction with standard error, mpi running ==========
     val_tup_list = composite_in_batch(img_space, batch_idx_in_rank, batch_size_in_height, batch_size_in_width,
                                       composite, replace_nodata_with_zero=replace_nodata_with_zero)
@@ -136,8 +148,8 @@ def _core_do(img_space: ImgSpace, comp_out_tif=None, batch_size_in_height=None, 
         logger.warning(f"comp_out_tif exits and skip: {comp_out_tif}")
     else:
         mpi_util.write_tup_list_to_tif(val_tup_list, comp_out_tif, height=info.height, width=info.width,
-                                       geos=info.geos, proj=info.proj, gdal_dtype=info.gdal_dtype,
-                                       nodata=info.nodata)
+                                       geos=info.geos, proj=info.proj, gdal_dtype=out_gdal_dtype,
+                                       nodata=out_nodata)
 
 
 def composite_in_batch(img_space: ImgSpace, batch_idx_in_rank, batch_size_in_height, batch_size_in_width,
@@ -145,7 +157,9 @@ def composite_in_batch(img_space: ImgSpace, batch_idx_in_rank, batch_size_in_hei
     info = img_space.info
     width = info.width
     height = info.height
-    nodata = info.nodata
+    is_cnt = isinstance(composite, (CntComposite, SumComposite))
+    out_dtype = np.int16 if is_cnt else info.dtype
+    nodata = const.Int16_NoData if is_cnt else info.nodata
 
     res_comp_val_tup_list = []
     i = 0
@@ -169,10 +183,10 @@ def composite_in_batch(img_space: ImgSpace, batch_idx_in_rank, batch_size_in_hei
         arr_input_idx = df_input.index  # initial index
 
         # cal median vi and corresponding idx of safes list @see CompositeMetaSafe
-        tmp_comp_val, tmp_comp_idx = composite.do_composite(df=df_input, dtype=info.dtype)
+        tmp_comp_val, tmp_comp_idx = composite.do_composite(df=df_input, dtype=out_dtype)
 
         # restore composite values
-        restored_comp_val = rf_util.restore_pred(ini_rows, tmp_comp_val, arr_input_idx, nodata=nodata, dtype=info.dtype)
+        restored_comp_val = rf_util.restore_pred(ini_rows, tmp_comp_val, arr_input_idx, nodata=nodata, dtype=out_dtype)
 
         if replace_nodata_with_zero:
             restored_comp_val[restored_comp_val == nodata] = const.Zero

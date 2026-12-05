@@ -10,7 +10,7 @@
 import logging
 
 from awards.composite.core.strategy import MetaComposite, NthMaxComposite, NthMinComposite
-from awards.composite.s2.basic import mpi_band_basic_comp_single, mpi_band_meta_comp_single
+from awards.composite.s2 import mpi_band_basic_comp_single, mpi_band_meta_comp_single
 from awards.util import comp_util
 
 logger = logging.getLogger(__name__)
@@ -39,16 +39,16 @@ def do_nth_max_vi(indir, resolution, band_list, nodata_list, frequency, outdir,
         if band == vi:
             logger.warning(f"band ({band}) equals vi ({vi}), it should be precessed already, skip.")
             continue
-        mpi_band_meta_comp_single.process_single_band(indir, resolution,
-                                                      band_name=band,
-                                                      composite=meta_composite,
-                                                      outdir=outdir,
-                                                      nth_start=nth_start,
-                                                      nth_end=nth_end,
-                                                      batch_size_in_height=batch_size_in_height,
-                                                      batch_size_in_width=batch_size_in_width,
-                                                      with_overwrite=with_overwrite,
-                                                      with_invalid=with_invalid)
+        mpi_band_meta_comp_single.process_single_band_deg(indir, resolution,
+                                                          band_name=band,
+                                                          composite=meta_composite,
+                                                          outdir=outdir,
+                                                          nth_start=nth_start,
+                                                          nth_end=nth_end,
+                                                          batch_size_in_height=batch_size_in_height,
+                                                          batch_size_in_width=batch_size_in_width,
+                                                          with_overwrite=with_overwrite,
+                                                          with_invalid=with_invalid)
 
 
 def do_nth_min_vi(indir, resolution, band_list, nodata_list, frequency, outdir,
@@ -74,13 +74,13 @@ def do_nth_min_vi(indir, resolution, band_list, nodata_list, frequency, outdir,
         if band == vi:
             logger.warning(f"band ({band}) equals vi ({vi}), it should be precessed already, skip.")
             continue
-        mpi_band_meta_comp_single.process_single_band(indir, resolution,
-                                                      band_name=band,
-                                                      composite=meta_composite,
-                                                      outdir=outdir,
-                                                      nth_start=nth_start,
-                                                      nth_end=nth_end,
-                                                      batch_size_in_height=batch_size_in_height,
-                                                      batch_size_in_width=batch_size_in_width,
-                                                      with_overwrite=with_overwrite,
-                                                      with_invalid=with_invalid)
+        mpi_band_meta_comp_single.process_single_band_deg(indir, resolution,
+                                                          band_name=band,
+                                                          composite=meta_composite,
+                                                          outdir=outdir,
+                                                          nth_start=nth_start,
+                                                          nth_end=nth_end,
+                                                          batch_size_in_height=batch_size_in_height,
+                                                          batch_size_in_width=batch_size_in_width,
+                                                          with_overwrite=with_overwrite,
+                                                          with_invalid=with_invalid)

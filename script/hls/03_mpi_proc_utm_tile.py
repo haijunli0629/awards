@@ -81,6 +81,9 @@ def do_parallel(base_indir, base_outdir, sensors: List[Sensor], year, tile, mont
             hls_dirs.append(HlsDir(path=a_dir, dir_name=a_dirname, sensor=sensor, bands=bands, outpath=outdir))
 
     total_cnt = len(hls_dirs)  # number of batches
+    if total_cnt == 0:
+        logger.warning(f"no HLS granule directories found for tile ({tile}), year ({year}), sensors ({sensors}), skip.")
+        return
     batch_idx_in_rank = mpi_util.cal_batch_idx_in_rank(total_cnt, rank_size, rank, with_round_robin=True)
     cur_dirs = np.array(hls_dirs)[batch_idx_in_rank]
     run_batch(cur_dirs, with_overwrite, ignore_flag)
@@ -138,6 +141,8 @@ def main():
 
     if sensors is None or len(sensors) == 0:
         sensors = const.HLS_SENSORS
+    else:
+        sensors = [Sensor[s] if isinstance(s, str) else s for s in sensors]
     if months is None or len(months) == 0:
         months = const.ALL_MONTHS
 

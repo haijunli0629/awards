@@ -1460,8 +1460,10 @@ class LinearGapFillImgSpace(ImgSpace):
             cnt += 1
             # previous images candidates to be used
             pre_interval = tgt_interval - j
-            if pre_interval < self.min_valid_interval:
-                logger.debug(f"pre_interval ({pre_interval}) < min_valid_interval ({self.min_valid_interval}), "
+            pre_val_key = f"val_img_{pre_interval:02d}"
+            pre_doy_key = f"doy_img_{pre_interval:02d}"
+            if pre_interval < self.min_valid_interval or pre_val_key not in df_all.columns or pre_doy_key not in df_all.columns:
+                logger.debug(f"pre_interval ({pre_interval}) unavailable (min={self.min_valid_interval}), "
                              f"skip it as a pre_img")
             else:
                 # df column names
@@ -1470,14 +1472,16 @@ class LinearGapFillImgSpace(ImgSpace):
                 pre_img_cols.append(pre_img_col)
                 pre_doy_img_cols.append(pre_doy_img_col)
                 # df column values
-                df_in[pre_img_col] = df_all[f"val_img_{pre_interval:02d}"]
-                df_in[pre_doy_img_col] = df_all[f"doy_img_{pre_interval:02d}"]
+                df_in[pre_img_col] = df_all[pre_val_key]
+                df_in[pre_doy_img_col] = df_all[pre_doy_key]
 
             # next images candidates to be used
             nxt_interval = tgt_interval + j
-            if nxt_interval > self.max_valid_interval:
-                logger.debug(f"nxt_interval ({nxt_interval}) > max_valid_interval "
-                             f"({self.max_valid_interval}), skip it as a nxt_img")
+            nxt_val_key = f"val_img_{nxt_interval:02d}"
+            nxt_doy_key = f"doy_img_{nxt_interval:02d}"
+            if nxt_interval > self.max_valid_interval or nxt_val_key not in df_all.columns or nxt_doy_key not in df_all.columns:
+                logger.debug(f"nxt_interval ({nxt_interval}) unavailable (max={self.max_valid_interval}), "
+                             f"skip it as a nxt_img")
             else:
                 # df column names
                 nxt_img_col = f"{const.STR_NXT_IMG}_{cnt:02d}"
@@ -1485,8 +1489,8 @@ class LinearGapFillImgSpace(ImgSpace):
                 nxt_img_cols.append(nxt_img_col)
                 nxt_doy_img_cols.append(nxt_doy_img_col)
                 # df column values
-                df_in[nxt_img_col] = df_all[f"val_img_{nxt_interval:02d}"]
-                df_in[nxt_doy_img_col] = df_all[f"doy_img_{nxt_interval:02d}"]
+                df_in[nxt_img_col] = df_all[nxt_val_key]
+                df_in[nxt_doy_img_col] = df_all[nxt_doy_key]
 
         df_in[const.STR_CUR_IMG] = df_all[f"val_img_{tgt_interval:02d}"]
         df_in[const.STR_CUR_META_DOY_IMG] = df_all[f"doy_img_{tgt_interval:02d}"]
@@ -1526,8 +1530,9 @@ class LinearGapFillImgSpace(ImgSpace):
     def _select_candidates(self, df_in, pre_img_cols, pre_doy_img_cols, nxt_img_cols, nxt_doy_img_cols):
         """ select valid previous/next candidates and corresponding doy values """
         logger.debug("_select_candidates pre replace with nan numba")
-        band_nd_vals = list(self.comp.invalid_data) if (hasattr(self, "comp") and self.comp and self.comp.invalid_data) else [self.info.nodata]
-        doy_nd_vals = [self.meta_doy_info.nodata]
+        raw_band_nd = list(self.comp.invalid_data) if (hasattr(self, "comp") and self.comp and self.comp.invalid_data) else [self.info.nodata]
+        band_nd_vals = [float(v) for v in raw_band_nd if v is not None]
+        doy_nd_vals = [float(self.meta_doy_info.nodata)] if self.meta_doy_info.nodata is not None else []
         n_rows = len(df_in)
 
         if len(pre_img_cols) > 0:

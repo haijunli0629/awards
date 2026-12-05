@@ -14,6 +14,7 @@ from datetime import datetime
 from typing import List
 
 import numpy as np
+from osgeo import gdal
 
 from awards.common import const
 from awards.common.const import Satellite
@@ -31,7 +32,9 @@ def metrics_in_batch(img_space: ImgSpace, vi_img_space: ImgSpace, batch_idx_in_r
     info = img_space.info
     width = info.width
     height = info.height
-    nodata = info.nodata
+    band_nodata = [int(info.nodata)] if info.nodata is not None else (
+        list(invalid_data) if invalid_data else [const.HLS_NO_DATA])
+    vi_nodata = [int(vi_img_space.info.nodata)] if vi_img_space.info.nodata is not None else [const.Int16_NoData]
 
     i = 0
     cnt = len(batch_idx_in_rank)
@@ -47,22 +50,18 @@ def metrics_in_batch(img_space: ImgSpace, vi_img_space: ImgSpace, batch_idx_in_r
         logger.info("metrics_in_batch, %s/%s, xoff: %s, yoff: %s, "
                      "xsize: %s, ysize: %s, batch_size_in_width: %s, batch_size_in_height: %s" %
                      (i, cnt, xoff, yoff, xsize, ysize, batch_size_in_width, batch_size_in_height))
-        # input
+        # input (keep full aligned grid without dropping rows independently across band and VI)
         logger.info("read band img_space...")
         df_band = img_space.read_as_df(xoff=xoff, yoff=yoff, xsize=xsize, ysize=ysize, with_invalid=with_invalid)
         ini_rows = len(df_band)
-
-        df_band = _mpi_band.validate_df_input(df_band, invalid_data)  # remove rows with all Nan
         arr_input_idx = df_band.index  # initial index
 
         logger.info("read vi img_space...")
         df_vi = vi_img_space.read_as_df(xoff=xoff, yoff=yoff, xsize=xsize, ysize=ysize, with_invalid=with_invalid)
-        df_vi = _mpi_band.validate_df_input(df_vi, invalid_data)  # remove rows with all Nan
         if len(df_vi) != len(arr_input_idx):
-            raise ValueError(f"the length of df_vi ({len(df_vi)}) != the length of df_band ({len(df_band)}), "
-                             f"after _mpi_band.validate_df_input")
+            raise ValueError(f"the length of df_vi ({len(df_vi)}) != the length of df_band ({len(df_band)})")
 
-        tmp_df_stat = metrics.calc_met_band_vi_rank(df_band, df_vi, nodata, vi)
+        tmp_df_stat = metrics.calc_met_band_vi_rank(df_band, df_vi, band_nodata, vi, vi_invalid_data=vi_nodata)
 
         for col in tmp_df_stat:
             tmp_comp_val = tmp_df_stat[col].to_numpy()
@@ -113,7 +112,7 @@ def _core_do(img_space: ImgSpace, vi_img_space: ImgSpace, outdir, out_basename=N
             logger.warning(f"outfile exits and skip: {outfile}")
         else:
             mpi_util.write_tup_list_to_tif(val_tup_list, outfile, height=info.height, width=info.width,
-                                           geos=info.geos, proj=info.proj, gdal_dtype=info.gdal_dtype,
+                                           geos=info.geos, proj=info.proj, gdal_dtype=gdal.GDT_Int16,
                                            nodata=const.Int16_NoData)
 
 
@@ -148,7 +147,7 @@ def process_single_band(sat: Satellite, indir, deg_tile, band_name, vi_band, com
         year = tgt_comp_intv.year
         nth = tgt_comp_intv.nth
         indir_cur_year = f"{indir}/{year}/{deg_tile}/{comp_freq.name}"
-        # the file to be gap-filled
+        # Only include intervals where BOTH band and VI files exist so columns stay date-aligned
         suffix = f"{comp_freq.name}.{year}.{nth:02d}.{band_name}.tif"
         year_tifs = dict_year_tifs[year]
         cur_bandfiles = file_util.select_files(year_tifs, suffix)
@@ -156,20 +155,23 @@ def process_single_band(sat: Satellite, indir, deg_tile, band_name, vi_band, com
             logger.warning("no band files matched by %s indir (%s), %s/%s, band: %s, skip." %
                            (composite, indir_cur_year, nth, comp_cnt, band_name))
             continue
-        bandfiles.append(cur_bandfiles)
 
         # get VI files for ranking
-        suffix = f"{comp_freq.name}.{year}.{nth:02d}.{vi_band}.tif"
-        cur_bandfiles_vi = file_util.list_files(indir_cur_year, suffix, recursive=False)
+        suffix_vi = f"{comp_freq.name}.{year}.{nth:02d}.{vi_band}.tif"
+        cur_bandfiles_vi = file_util.list_files(indir_cur_year, suffix_vi, recursive=False)
         if len(cur_bandfiles_vi) == 0:
             logger.warning("no vi band files matched by %s indir (%s), %s/%s, band: %s, skip." %
                            (composite, indir_cur_year, nth, comp_cnt, vi_band))
             continue
+        bandfiles.append(cur_bandfiles)
         bandfiles_vi.append(cur_bandfiles_vi)
 
     all_bandfiles = list(itertools.chain.from_iterable(bandfiles))
-    img_space = ImgSpace(sat, all_bandfiles)
     all_bandfiles_vi = list(itertools.chain.from_iterable(bandfiles_vi))
+    if len(all_bandfiles) == 0 or len(all_bandfiles_vi) == 0:
+        logger.warning(f"no paired band ({band_name}) / VI ({vi_band}) files found in {indir} ({deg_tile}), skip.")
+        return
+    img_space = ImgSpace(sat, all_bandfiles)
     vi_img_space = ImgSpace(sat, all_bandfiles_vi)
     tile_outdir = f"{outdir}/{deg_tile}/{comp_freq.name}"
     _core_do(img_space, vi_img_space, tile_outdir, basename, batch_size_in_height, batch_size_in_width,
@@ -178,11 +180,17 @@ def process_single_band(sat: Satellite, indir, deg_tile, band_name, vi_band, com
 
 def do(indir, deg_tile, band_list, vi_band, nodata, frequency, outdir, start_year_nth, end_year_nth,
        batch_size_in_height, batch_size_in_width, with_overwrite=False):
-    comp_freq = FREQUENCY_DICT[frequency]
+    comp_freq = FREQUENCY_DICT.get(frequency)
     if comp_freq is None:
-        raise ValueError("unsupported frequency: %s \n %s" % frequency, const.COMPOSITE_FREQUENCY_USAGE)
+        raise ValueError("unsupported frequency: %s \n %s" % (frequency, const.COMPOSITE_FREQUENCY_USAGE))
 
-    composite = Composite(comp_freq, invalid_data=[nodata])
+    if isinstance(nodata, (list, tuple)):
+        invalid_data = [int(v) for v in nodata]
+    elif nodata is not None:
+        invalid_data = [int(nodata)]
+    else:
+        invalid_data = [const.HLS_NO_DATA]
+    composite = Composite(comp_freq, invalid_data=invalid_data)
 
     start_year = int(start_year_nth.split(".")[0])
     start_nth = int(start_year_nth.split(".")[1])

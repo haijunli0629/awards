@@ -10,9 +10,10 @@
 
 import argparse
 import logging
+import os
 import sys
 
-from awards.common import const, gdal_func, yml_logging
+from awards.common import gdal_func, yml_logging
 from awards.util import args_util, file_util
 
 yml_logging.setup_logging()
@@ -32,12 +33,14 @@ def main():
     parser.add_argument("-srcNodata",
                         "--srcNodata",
                         required=False,
-                        default=const.Zero,
+                        type=float,
+                        default=None,
                         help="srcNodata")
     parser.add_argument("-vrtNodata",
                         "--vrtNodata",
                         required=False,
-                        default=const.Zero,
+                        type=float,
+                        default=None,
                         help="vrtNodata")
     args_util.add_arg_for_overwrite(parser)
 
@@ -52,9 +55,7 @@ def main():
     with_overwrite = args.with_overwrite
 
     if outfile is None:
-        indir = file_util.get_dir_in_path(infile)
-        filename = file_util.get_filename_in_path(infile)
-        outfile = indir + "/" + filename.replace(".tif", ".thumb.jpg")
+        outfile = f"{os.path.splitext(infile)[0]}.thumb.jpg"
     if not with_overwrite and file_util.exists(outfile):
         logger.warning("outfile exist, skipping: %s" % outfile)
     else:

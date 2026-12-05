@@ -23,9 +23,10 @@ from osgeo import gdal
 
 from awards.basic_process import clip_by_shp
 from awards.common import const
+from awards.common.const import Satellite
 from awards.common.gdal_func import ImgBasicInfo
 from awards.common.img import DegTilingImgSpace
-from awards.composite.core.mpi import _mpi_band_meta_comp
+from awards.composite.core.mpi import _mpi_band as core_mpi_band, _mpi_band_meta_comp
 from awards.composite.core.strategy import Composite, MedianComposite, MetaComposite
 from awards.util import args_util, comp_util, file_util, mpi_util, rf_util
 
@@ -128,7 +129,7 @@ def _comp_batch_with_meta_output(img_space: DegTilingImgSpace,
         tmp_comp_val, tmp_comp_idx = composite.do_composite(df=df_input, dtype=info.dtype)
 
         # restore composite values
-        restored_comp_val = rf_util.restore_pred(ini_rows, tmp_comp_val, arr_input_idx, nodata=const.Zero, dtype=info.dtype)
+        restored_comp_val = rf_util.restore_pred(ini_rows, tmp_comp_val, arr_input_idx, nodata=info.nodata, dtype=info.dtype)
         tmp_comp_val_2d = np.reshape(restored_comp_val, (ysize, xsize))
         res_comp_val_tup_list.append((idx.idx, xoff, yoff, tmp_comp_val_2d))
 
@@ -144,12 +145,13 @@ def _comp_batch_with_meta_output(img_space: DegTilingImgSpace,
 def do_tiling_with_meta_output(infiles, tile_shp, outfile, meta_utms_outfile, meta_idx_outfile,
                                composite: Composite, with_overwrite=False,
                                batch_size_in_height=None,
-                               batch_size_in_width=None):
+                               batch_size_in_width=None,
+                               sat: Satellite = Satellite.S2):
     if not with_overwrite and file_util.exists(outfile) \
             and file_util.exists(meta_utms_outfile) \
             and file_util.exists(meta_idx_outfile):
         logger.warning("outfile (%s) exists, skipping..." % outfile)
-        return
+        return True
 
     file_util.mkdir_for_file(outfile)
     file_util.mkdir_for_file(meta_utms_outfile)
@@ -166,7 +168,7 @@ def do_tiling_with_meta_output(infiles, tile_shp, outfile, meta_utms_outfile, me
 
         logger.debug("do_tiling_with_meta_output, mosaic clipped infiles: %s" % tmp_clipped_file_list)
 
-        img_space = DegTilingImgSpace(tmp_clipped_file_list)
+        img_space = DegTilingImgSpace(sat, tmp_clipped_file_list)
 
         if rank == ROOT:
             logger.info("do_tiling_with_meta_output, write meta to file: %s" % meta_utms_outfile)
@@ -180,16 +182,18 @@ def do_tiling_with_meta_output(infiles, tile_shp, outfile, meta_utms_outfile, me
 
         _core_do_tiling_with_meta_output(img_space, meta_idx_outfile, outfile,
                                          batch_size_in_height, batch_size_in_width, composite)
+    return True
 
 
 def do_tiling_with_meta_idx(infiles, tile_shp, meta_idx_file, outfile,
                             composite: MetaComposite, with_overwrite=False,
                             batch_size_in_height=None,
                             batch_size_in_width=None,
-                            nodata=const.Zero):
+                            nodata=const.Zero,
+                            sat: Satellite = Satellite.S2):
     if not with_overwrite and file_util.exists(outfile):
         logger.warning("outfile (%s) exists, skipping..." % outfile)
-        return
+        return True
     file_util.mkdir_for_file(outfile)
     with tempfile.TemporaryDirectory(prefix=const.PREFIX_TMP_DIR, dir=const.TMP_DIR) as tmp_dirname:
         tmp_clipped_file_list = []
@@ -202,9 +206,11 @@ def do_tiling_with_meta_idx(infiles, tile_shp, meta_idx_file, outfile,
 
         logger.debug("do_tiling_with_meta_idx, mosaic clipped infiles: %s" % tmp_clipped_file_list)
 
-        img_space = DegTilingImgSpace(tmp_clipped_file_list)
+        img_space = DegTilingImgSpace(sat, tmp_clipped_file_list)
         _mpi_band_meta_comp._core_do(img_space, outfile, meta_idx_file,
-                                     batch_size_in_height, batch_size_in_width, composite, nodata)
+                                     batch_size_in_height, batch_size_in_width, composite,
+                                     with_overwrite=with_overwrite)
+    return True
 
 
 def do(base_indir, base_outdir,
@@ -227,7 +233,7 @@ def do(base_indir, base_outdir,
             continue
         # list files by band name, containing time-series images
         # 51TYN.CF_1_Month.10m.2019.04.B02.tif
-        band_suffix = "%s.tif" % band
+        band_suffix = ".%s.tif" % band
         files = file_util.list_files(indir, band_suffix, recursive=False)
         if len(files) == 0:
             logger.warning("no files found for deg_tile (%s) by band suffix (%s) in dir (%s), skipping..." %
@@ -250,7 +256,7 @@ def do(base_indir, base_outdir,
         suffix = parts[1:]  # suffix -> CF_1_Month.10m.2019.04.B02.tif
         suffix_list.append(".".join(suffix))
         n = len(parts)
-        comp_interval_suffix = parts[1:n - 2]  # suffix -> CF_1_Month.10m.2019.04
+        comp_interval_suffix = ".".join(parts[1:n - 2])  # suffix -> CF_1_Month.10m.2019.04
         comp_interval_suffix_set.add(f"{comp_interval_suffix}.{band}.tif")  # suffix -> CF_1_Month.10m.2019.04.B08.tif
 
     df = pd.DataFrame()
@@ -264,7 +270,8 @@ def do(base_indir, base_outdir,
     example_file = all_band_files[0]
     info = ImgBasicInfo(example_file)
     comp_freq = comp_util.get_composite_frequency_by_str(composite_rule.split('.')[0])  # 1m.10m
-    composite = MedianComposite(comp_freq, invalid_data=[info.nodata])
+    invalid_data = [info.nodata] if info.nodata is not None else [nodata]
+    composite = MedianComposite(comp_freq, invalid_data=invalid_data)
 
     # ---------- median composite with NIR to get meta idx/utm list
     success = True
@@ -285,7 +292,7 @@ def do(base_indir, base_outdir,
         success &= do_tiling_with_meta_output(files, deg_tile_shp, outfile, meta_utms_outfile, meta_idx_outfile,
                                               composite, with_overwrite, batch_size_in_height, batch_size_in_width)
 
-    composite = MetaComposite(comp_freq, invalid_data=[info.nodata])
+    composite = MetaComposite(comp_freq, invalid_data=invalid_data)
     for key, value in cur_dict.items():
         # CF_1_Month.10m.2019.04.B02.tif
         suffix = key
@@ -321,7 +328,7 @@ def main():
                         nargs='+',
                         required=True,
                         help="utm tiles used to fit the degree tile")
-    parser.add_argument("-s",
+    parser.add_argument("-shp",
                         "--shapefile",
                         required=True,
                         help="degree tile shapefile")
@@ -371,4 +378,4 @@ if __name__ == '__main__':
         main()
     except Exception as e:
         logger.exception(e)
-        exit(-1)
+        comm.Abort(1)

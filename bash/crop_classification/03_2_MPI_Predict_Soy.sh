@@ -7,7 +7,7 @@ cur_dir="$( cd -- "$(dirname "$0")" >/dev/null 2>&1 ; pwd -P )"
 
 clz="soy"
 
-conf="../../config/${clz}.met_dem.13-30.ini"
+conf="${cur_dir}/../../config/${clz}.met_dem.13-30.ini"
 
 model_name="rfc.${clz}"
 

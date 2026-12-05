@@ -52,7 +52,7 @@ def get_granules_files_by_common_band_str(base_indir, year, tile, band_str, comp
     s30_subpath = HlsDirUtil.build_path(Sensor.S30.name, year, tile)
     s30_indir = f"{base_indir}/{s30_subpath}"
     s30_granule_dirs = file_util.list_dirs(s30_indir, suffix="v2.0", recursive=False)
-    if len(l30_granule_dirs) == 0:
+    if len(s30_granule_dirs) == 0:
         logger.warning("no s30_granule_dirs found in s30_indir [%s], skip." % s30_indir)
 
     s30_files = file_util.list_files(s30_indir, suffix=f"{band_str}.tif", recursive=True)
@@ -79,12 +79,13 @@ def get_granules_files(base_indir, year, tile, band_str, composite: Composite):
     l30_files = []
     l30_qa_files = []
     l30_granule_dirs = []
-    if band_str in const.HLS_L30_BAND_DICT:
+    in_sensor_dict = (band_str in const.HLS_L30_BAND_DICT) or (band_str in const.HLS_S30_BAND_DICT)
+    if band_str in const.HLS_L30_BAND_DICT or not in_sensor_dict:
         l30_granule_dirs = file_util.list_dirs(l30_indir, suffix="v2.0", recursive=False)
         if len(l30_granule_dirs) == 0:
             logger.warning("no l30_granule_dirs found in l30_indir [%s], skip." % l30_indir)
 
-        l30_bandname = const.HLS_L30_BAND_DICT[band_str]
+        l30_bandname = const.HLS_L30_BAND_DICT.get(band_str, band_str)
         l30_files = file_util.list_files(l30_indir, suffix=f"{l30_bandname}.tif", recursive=True)
         if len(l30_files) == 0:
             logger.warning("no l30_files found in dir [%s] with band_str [%s], bandname [%s], skip."
@@ -98,12 +99,12 @@ def get_granules_files(base_indir, year, tile, band_str, composite: Composite):
     s30_files = []
     s30_qa_files = []
     s30_granule_dirs = []
-    if band_str in const.HLS_S30_BAND_DICT:
+    if band_str in const.HLS_S30_BAND_DICT or not in_sensor_dict:
         s30_granule_dirs = file_util.list_dirs(s30_indir, suffix="v2.0", recursive=False)
         if len(s30_granule_dirs) == 0:
             logger.warning("no s30_granule_dirs found in s30_indir [%s], skip." % s30_indir)
 
-        s30_bandname = const.HLS_S30_BAND_DICT[band_str]
+        s30_bandname = const.HLS_S30_BAND_DICT.get(band_str, band_str)
         s30_files = file_util.list_files(s30_indir, suffix=f"{s30_bandname}.tif", recursive=True)
         if len(s30_files) == 0:
             logger.warning("no s30_files found in dir [%s] with band_str [%s], bandname [%s], skip."
@@ -136,7 +137,8 @@ def process_single_band(base_indir, base_outdir, year, tile, band_str,
                         batch_size_in_width,
                         with_overwrite=False,
                         is_first_band=False,
-                        with_skip_no_files_comp=False):
+                        with_skip_no_files_comp=False,
+                        with_individual_meta=True):
     empty, granule_dirs, infiles, qafiles = get_granules_files(base_indir, year, tile, band_str, composite)
 
     if empty:
@@ -167,4 +169,5 @@ def process_single_band(base_indir, base_outdir, year, tile, band_str,
                                              batch_size_in_width=batch_size_in_width,
                                              with_overwrite=with_overwrite,
                                              is_first_band=is_first_band,
-                                             with_skip_no_files_comp=with_skip_no_files_comp)
+                                             with_skip_no_files_comp=with_skip_no_files_comp,
+                                             with_individual_meta=with_individual_meta)

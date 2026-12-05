@@ -205,15 +205,20 @@ def determine_s2_band_list(band_list, with_nbar=False, band_prefix="", band_suff
         else:
             band_list = const.S2_SR_LIST
     else:
+        all_nbar_vis = [f"{const.NBAR_PREFIX}{vi}" for vi in const.ALL_VI_BAND_LIST]
         if with_nbar:
             for band in band_list:
-                if band not in const.S2_NBAR_BAND_LIST and band not in const.S2_NBAR_VI_LIST:
+                if (band not in const.S2_NBAR_BAND_LIST
+                        and band not in const.S2_NBAR_VI_LIST
+                        and band not in all_nbar_vis
+                        and band not in const.ALL_VI_BAND_LIST):
                     raise ValueError("unknown NBAR band: %s, supported band list: %s, supported vi list: %s"
-                                     % (band, const.S2_NBAR_BAND_LIST, const.S2_NBAR_VI_LIST))
+                                     % (band, const.S2_NBAR_BAND_LIST, all_nbar_vis))
         else:
             for band in band_list:
-                if band not in const.S2_SR_LIST:
-                    raise ValueError("unknown band: %s, supported band list: %s" % (band, const.S2_SR_LIST))
+                if band not in const.S2_SR_LIST and band not in const.ALL_VI_BAND_LIST:
+                    raise ValueError("unknown band: %s, supported band list: %s, supported vi list: %s"
+                                     % (band, const.S2_SR_LIST, const.ALL_VI_BAND_LIST))
     if band_prefix is not None and band_prefix != "":
         band_list = [f"{band_prefix}{band}" for band in band_list]
     if band_suffix is not None and band_suffix != "":

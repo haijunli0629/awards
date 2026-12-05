@@ -32,14 +32,6 @@ LABELS_10 = [f"frac_{x}" for x in BINS_10[1:]]
 N_1DEG_PIX = 4000 * 4000
 N_LEAST_NEG = int(N_1DEG_PIX * 0.01)  # 160,000 negative
 
-RANDOM_GRID = {
-    'n_estimators': randint(10, 500),
-    'max_depth': randint(10, 100),
-    'max_features': randint(10, 143),
-    'min_samples_split': randint(10, 100),
-    'min_samples_leaf': randint(10, 100),
-}
-
 # for us/can mapping, corn
 RANDOM_GRID = {
     'n_estimators': randint(100, 300),
@@ -67,7 +59,8 @@ def oob_score_func(estimator, X, y):
     return estimator.oob_score_
 
 
-oob_scorer = make_scorer(oob_score_func, greater_is_better=True)
+# oob_score_func already matches scikit-learn's scorer signature (estimator, X, y) -> float
+oob_scorer = oob_score_func
 
 
 def get_basic_rf_classifier_default_weight(max_depth, max_features,
@@ -171,14 +164,17 @@ def parse_args(desc="parse basic parameters for RF"):
     parser.add_argument("-min_samples_leaf",
                         "--min_samples_leaf",
                         required=True,
-                        help="start")
+                        type=int,
+                        help="min_samples_leaf")
     parser.add_argument("-min_samples_split",
                         "--min_samples_split",
                         required=True,
+                        type=int,
                         help="min_samples_split")
     parser.add_argument("-n_estimators",
                         "--n_estimators",
                         required=True,
+                        type=int,
                         help="n_estimators")
     args = parser.parse_args()
     logger.info("Usage: %s" % (" ".join([x for x in sys.argv])))
@@ -270,7 +266,6 @@ def add_model_args_to_group_v2(args_group):
     args_group.add_argument("-max_depth",
                             "--max_depth",
                             required=True,
-                            type=int,
                             help="max_depth")
     args_group.add_argument("-max_features",
                             "--max_features",
@@ -291,3 +286,9 @@ def add_model_args_to_group_v2(args_group):
                             required=True,
                             type=int,
                             help="n_estimators")
+    args_group.add_argument("-n_jobs",
+                            "--n_jobs",
+                            required=False,
+                            default=-1,
+                            type=int,
+                            help="n_jobs")

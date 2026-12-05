@@ -30,7 +30,8 @@ def do(base_indir, base_outdir, year, tile,
     comp_freq = comp_util.get_composite_frequency_by_str(frequency)
 
     # median composite of the VI band itself to get meta info
-    median_composite = MedianComposite(comp_freq, invalid_data=nodata_list)
+    vi_nodata_list = list(dict.fromkeys((nodata_list or []) + [const.Int16_NoData]))
+    median_composite = MedianComposite(comp_freq, invalid_data=vi_nodata_list)
 
     # calculate composite meta information output by a sample band
     # for a specific time window, the meta idx/doy should be the same across all bands
@@ -47,7 +48,8 @@ def do(base_indir, base_outdir, year, tile,
                                                    batch_size_in_width=batch_size_in_width,
                                                    with_overwrite=with_overwrite,
                                                    is_first_band=True,
-                                                   with_skip_no_files_comp=with_skip_no_files_comp)
+                                                   with_skip_no_files_comp=with_skip_no_files_comp,
+                                                   with_individual_meta=False)
 
     # retrieve band values according to the meta idx
     meta_composite = MetaComposite(comp_freq, invalid_data=nodata_list)

@@ -326,7 +326,8 @@ def cal_swsw_by_arr(info: ImgBasicInfo, swir1, swir2, outfile, with_overwrite=Fa
     denominator = A + B
     val = np.divide(numerator, denominator, out=np.full_like(numerator, np.nan), where=valid & (denominator != 0))
     arr = _finalize_vi_arr(val, valid)
-    gdal_func.writeArr2TifWithInfo(info, outfile, arr, gdal_dtype=gdal.GDT_Int16, nodata=const.Int16_NoData)
+    gdal_func.writeArr2TifWithInfo(info, outfile, arr, gdal_dtype=gdal.GDT_Int16, noData=const.Int16_NoData,
+                                   with_overwrite=with_overwrite)
 
 
 def cal_ndvi_by_arr(info: ImgBasicInfo, red, nir, outfile, with_overwrite=False):
@@ -340,7 +341,8 @@ def cal_ndvi_by_arr(info: ImgBasicInfo, red, nir, outfile, with_overwrite=False)
     denominator = B + A
     val = np.divide(numerator, denominator, out=np.full_like(numerator, np.nan), where=valid & (denominator != 0))
     arr = _finalize_vi_arr(val, valid)
-    gdal_func.writeArr2TifWithInfo(info, outfile, arr, gdal_dtype=gdal.GDT_Int16, nodata=const.Int16_NoData)
+    gdal_func.writeArr2TifWithInfo(info, outfile, arr, gdal_dtype=gdal.GDT_Int16, noData=const.Int16_NoData,
+                                   with_overwrite=with_overwrite)
 
 
 def cal_evi_by_arr(info: ImgBasicInfo, blue, red, nir, outfile, with_overwrite=False):
@@ -355,7 +357,8 @@ def cal_evi_by_arr(info: ImgBasicInfo, blue, red, nir, outfile, with_overwrite=F
     denominator = C + 6.0 * B - 7.5 * A + 1.0
     val = np.divide(numerator, denominator, out=np.full_like(numerator, np.nan), where=valid & (denominator != 0))
     arr = _finalize_vi_arr(val, valid)
-    gdal_func.writeArr2TifWithInfo(info, outfile, arr, gdal_dtype=gdal.GDT_Int16, nodata=const.Int16_NoData)
+    gdal_func.writeArr2TifWithInfo(info, outfile, arr, gdal_dtype=gdal.GDT_Int16, noData=const.Int16_NoData,
+                                   with_overwrite=with_overwrite)
 
 
 def cal_ndwi_by_arr(info: ImgBasicInfo, nir, swir1, outfile, with_overwrite=False):
@@ -369,7 +372,8 @@ def cal_ndwi_by_arr(info: ImgBasicInfo, nir, swir1, outfile, with_overwrite=Fals
     denominator = A + B
     val = np.divide(numerator, denominator, out=np.full_like(numerator, np.nan), where=valid & (denominator != 0))
     arr = _finalize_vi_arr(val, valid)
-    gdal_func.writeArr2TifWithInfo(info, outfile, arr, gdal_dtype=gdal.GDT_Int16, nodata=const.Int16_NoData)
+    gdal_func.writeArr2TifWithInfo(info, outfile, arr, gdal_dtype=gdal.GDT_Int16, noData=const.Int16_NoData,
+                                   with_overwrite=with_overwrite)
 
 
 def cal_nirv_by_arr(info: ImgBasicInfo, red, nir, outfile, with_overwrite=False):
@@ -384,4 +388,5 @@ def cal_nirv_by_arr(info: ImgBasicInfo, red, nir, outfile, with_overwrite=False)
     ndvi = np.divide(numerator, denominator, out=np.full_like(numerator, np.nan), where=valid & (denominator != 0))
     val = ndvi * (B * 0.0001)
     arr = _finalize_vi_arr(val, valid)
-    gdal_func.writeArr2TifWithInfo(info, outfile, arr, gdal_dtype=gdal.GDT_Int16, nodata=const.Int16_NoData)
+    gdal_func.writeArr2TifWithInfo(info, outfile, arr, gdal_dtype=gdal.GDT_Int16, noData=const.Int16_NoData,
+                                   with_overwrite=with_overwrite)

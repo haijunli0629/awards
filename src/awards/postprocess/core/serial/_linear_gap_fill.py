@@ -51,19 +51,23 @@ def do(img_space: LinearGapFillImgSpace, tgt_interval, out_tif,
         mpi_util.write_tup_list_to_tif(res_tup_list, out_tif, height=info.height, width=info.width,
                                        geos=info.geos, proj=info.proj, gdal_dtype=info.gdal_dtype, nodata=info.nodata)
 
-    if not with_overwrite and file_util.exists(out_meta_idx):
-        logger.warning(f"out_meta_idx exists: {out_meta_idx}")
-    else:
-        info = img_space.meta_idx_info
-        mpi_util.write_tup_list_to_tif(idx_tup_list, out_meta_idx, height=info.height, width=info.width,
-                                       geos=info.geos, proj=info.proj, gdal_dtype=info.gdal_dtype, nodata=info.nodata)
+    if out_meta_idx is not None:
+        if not with_overwrite and file_util.exists(out_meta_idx):
+            logger.warning(f"out_meta_idx exists: {out_meta_idx}")
+        else:
+            idx_info = img_space.meta_idx_info
+            mpi_util.write_tup_list_to_tif(idx_tup_list, out_meta_idx, height=idx_info.height, width=idx_info.width,
+                                           geos=idx_info.geos, proj=idx_info.proj,
+                                           gdal_dtype=idx_info.gdal_dtype, nodata=idx_info.nodata)
 
-    if not with_overwrite and file_util.exists(out_meta_doy):
-        logger.warning(f"out_meta_doy exists: {out_meta_doy}")
-    else:
-        info = img_space.meta_doy_info
-        mpi_util.write_tup_list_to_tif(doy_tup_list, out_meta_doy, height=info.height, width=info.width,
-                                       geos=info.geos, proj=info.proj, gdal_dtype=info.gdal_dtype, nodata=info.nodata)
+    if out_meta_doy is not None:
+        if not with_overwrite and file_util.exists(out_meta_doy):
+            logger.warning(f"out_meta_doy exists: {out_meta_doy}")
+        else:
+            doy_info = img_space.meta_doy_info
+            mpi_util.write_tup_list_to_tif(doy_tup_list, out_meta_doy, height=doy_info.height, width=doy_info.width,
+                                           geos=doy_info.geos, proj=doy_info.proj,
+                                           gdal_dtype=doy_info.gdal_dtype, nodata=doy_info.nodata)
 
 
 def _gap_fill_in_batch(img_space: LinearGapFillImgSpace, batch_idx_in_rank,

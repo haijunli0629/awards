@@ -127,4 +127,4 @@ if __name__ == '__main__':
 
     except Exception as e:
         logger.exception(e)
-        sys.exit(-1)
+        comm.Abort(1)

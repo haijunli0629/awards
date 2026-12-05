@@ -15,6 +15,7 @@ from mpi4py.util import pkl5
 
 from awards.common import const
 from awards.common.const import R10M, Satellite
+from awards.common.gdal_func import ImgBasicInfo
 from awards.s2.brdf import mpi_brdf_correct, rios_impl_brdf
 from awards.util import file_util
 from awards.util.rs_file_util import S2SafeDirUtil
@@ -76,12 +77,10 @@ def do(safe_dir, with_mpi=False, batch_size_in_height=None, batch_size_in_width=
                                 batch_size_in_width=batch_size_in_width,
                                 with_overwrite=with_overwrite)
         else:
-            # initial implementation
-            # brdf_correct.do(infile, band, sza_file=sza, saa_file=saa, vza_file=vza, vaa_file=vaa,
-            #                 outfile=outfile, with_overwrite=with_overwrite)
-            # rios implementation with block reading/writing, 3 minutes for a 10m band
+            in_info = ImgBasicInfo(infile)
+            in_nodata = const.Zero if in_info.nodata is None else in_info.nodata
             rios_impl_brdf.nbar(infile, band, sza_file=sza, saa_file=saa, vza_file=vza, vaa_file=vaa, outfile=outfile,
-                           nodata=const.Zero, x_window_size=512, y_window_size=512)
+                                nodata=in_nodata, x_window_size=512, y_window_size=512, with_overwrite=with_overwrite)
     if rank == ROOT:
         flag_file = file_util.touch_newest_flag(safe_dir, const.SUFFIX_NBAR_SUCCESS)
         logger.info("process done: %s" % flag_file)

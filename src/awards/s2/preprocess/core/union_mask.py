@@ -23,7 +23,7 @@ from awards.util import file_util
 logger = logging.getLogger(__name__)
 NODATA = 0
 dtype='Byte'
-basic_cmd = 'gdal_calc.py --overwrite --quiet --format=gtiff --type=%s ' \
+basic_cmd = 'gdal_calc.py --overwrite --quiet --format=gtiff --type=%s --NoDataValue=255 --hideNoData ' \
        '--co="BIGTIFF=YES" --co="COMPRESS=LZW" --co="PREDICTOR=2" --co="TILED=YES" ' % dtype
 
 
@@ -34,8 +34,8 @@ def do(mask1, mask2, outfile, with_overwrite=False):
     func.mkdir_for_file(outfile)
     logger.debug("union_msk, mask1: %s, mask2: %s, outfile: %s" % (mask1, mask2, outfile))
 
-    # band math in ENVI: 1 * (b1 eq 1 or b2 eq 1)
-    expression = "1 * logical_or(A == 1, B ==1)"
+    # preserve 255 (nodata) from either mask; otherwise 1 if either mask flags cloud, else 0
+    expression = "numpy.where(logical_or(A == 255, B == 255), 255, numpy.where(logical_or(A == 1, B == 1), 1, 0))"
     cmd_args = '-A %s -B %s --outfile=%s --calc="%s"' % (mask1, mask2, outfile, expression)
     cmd = [basic_cmd + cmd_args]
     func.run_cmd(cmd, shell=True)

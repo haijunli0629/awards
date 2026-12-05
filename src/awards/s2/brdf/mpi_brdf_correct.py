@@ -215,10 +215,12 @@ def main():
     with_overwrite = args.with_overwrite
     batch_size_in_height = args.batch_size_in_height
     batch_size_in_width = args.batch_size_in_width
-    sat = args.sat
+    sat = args.satellite
 
     if sat is None:
         sat = Satellite.S2
+    elif isinstance(sat, str):
+        sat = Satellite[sat]
 
     do(sat, infile, band, sza_file, saa_file,
        vza_file, vaa_file, outfile, batch_size_in_height, batch_size_in_width, with_overwrite)

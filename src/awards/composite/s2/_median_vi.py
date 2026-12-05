@@ -158,10 +158,13 @@ def main():
     file_util.mkdir(outdir)
 
     if nodata_list is None:
-        nodata_list = [0, const.Int16_NoData]
+        nodata_list = [const.Int16_NoData]
     band_list = args_util.determine_s2_band_list(band_list, with_nbar,
                                                  band_prefix=band_prefix, band_suffix=band_suffix)
-    vi_band = f"{vi_band}{band_suffix}"
+    if band_prefix and not vi_band.startswith(band_prefix):
+        vi_band = f"{band_prefix}{vi_band}"
+    if band_suffix and not vi_band.endswith(band_suffix):
+        vi_band = f"{vi_band}{band_suffix}"
     do(indir, resolution, band_list, nodata_list, frequency, outdir, nth_of_frequencies,
        batch_size_in_height, batch_size_in_width,
        vi_band, with_overwrite, with_simple_out_band, with_skip_no_files_comp)

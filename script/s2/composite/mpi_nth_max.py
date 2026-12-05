@@ -27,9 +27,16 @@ ROOT = 0
 pname = MPI.Get_processor_name()
 
 
-def main(nth_max):
+def main(nth_max=None):
     parser = _median_vi.add_args_parser()
+    parser.add_argument('--nth',
+                        type=int,
+                        default=1,
+                        required=False,
+                        help='nth maximum value to select (1-based, default: 1)')
     args = parser.parse_args()
+    if nth_max is None:
+        nth_max = args.nth
     logger.info("Usage: %s" % (" ".join([x for x in sys.argv])))
     logger.debug("Args: %s" % vars(args))
 

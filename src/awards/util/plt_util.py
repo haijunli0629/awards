@@ -80,6 +80,7 @@ def plot_true_false_color(r_path, g_path, b_path, nir_path=None, title=""):
     logger.info(f"g_path: {g_path}")
     logger.info(f"b_path: {b_path}")
     logger.info(f"nir_path: {nir_path}")
+    nir = None
     if nir_path is not None:
         with rasterio.open(nir_path) as src:
             nir = src.read(1)

@@ -16,7 +16,7 @@ year=2025
 # -------------------------------- run script --------------------------------
 script_dir="${cur_dir}/../../script/hls"
 
-# number of processes for parallel processing, it has to be greater the number of SAFE folders in the tile directory
+# number of processes for parallel processing, should be <= the number of granule folders in the tile directory
 # adjust the number of processes (NP) based on your CPU cores and memory size
 NP=4  
 

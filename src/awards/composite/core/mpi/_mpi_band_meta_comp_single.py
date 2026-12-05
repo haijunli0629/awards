@@ -51,7 +51,7 @@ def process_single_band(sat: Satellite, granule_dirs, infiles,
     n_files = len(infiles)
     if n_granules != n_files:
         logger.error(f"n_granules ({n_granules}) != n_files ({n_files}), out_bandname: {out_bandname}, "
-                     f"granules: {cur_granules}, some band files might be missing! ")
+                     f"granules: {granule_dirs}, some band files might be missing! ")
         return
 
     if n_files == 0:
@@ -70,6 +70,29 @@ def process_single_band(sat: Satellite, granule_dirs, infiles,
              composite, with_invalid)
 
     logger.info(f"rank: {rank}/{rank_size}, suffix: {in_suffix}, all tasks done for band ({out_bandname})...")
+
+
+def process_single_band_deg(sat: Satellite, infiles,
+                            in_suffix,
+                            outdir, out_prefix, out_bandname,
+                            composite: MetaComposite,
+                            batch_size_in_height,
+                            batch_size_in_width,
+                            with_overwrite=False,
+                            with_invalid=False):
+    if len(infiles) == 0:
+        logger.error(f"no input files, infiles: {infiles}")
+        return
+    meta_idx_file = "%s/%s.%s.tif" % (outdir, out_prefix, const.STR_META_IDX)
+    comp_outfile = "%s/%s.%s.tif" % (outdir, out_prefix, out_bandname)
+    if not with_overwrite and file_util.exists(comp_outfile):
+        logger.warning(f"already processed, comp_outfile: {comp_outfile}, skip.")
+        return
+
+    img_space = ImgSpace(sat, infiles)
+    _core_do(img_space, comp_outfile, meta_idx_file, batch_size_in_height, batch_size_in_width,
+             composite, with_invalid)
+    logger.info(f"rank: {rank}/{rank_size}, suffix: {in_suffix}, all tasks done for deg band ({out_bandname})...")
 
 
 def _core_do(img_space: ImgSpace,

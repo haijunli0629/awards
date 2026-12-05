@@ -9,6 +9,8 @@ import itertools
 import logging
 import math
 
+from osgeo import gdal
+
 from awards.common import const
 from awards.common.const import Satellite
 from awards.common.img import ImgSpace
@@ -52,7 +54,7 @@ def _core_do(img_space: ImgSpace, dict_vi_info: dict, outdir, out_basename=None,
             logger.warning(f"outfile exits and skip: {outfile}")
         else:
             mpi_util.write_tup_list_to_tif(val_tup_list, outfile, height=info.height, width=info.width,
-                                           geos=info.geos, proj=info.proj, gdal_dtype=info.gdal_dtype,
+                                           geos=info.geos, proj=info.proj, gdal_dtype=gdal.GDT_Int16,
                                            nodata=const.Int16_NoData)
 
     if with_vi_rank:
@@ -65,7 +67,7 @@ def _core_do(img_space: ImgSpace, dict_vi_info: dict, outdir, out_basename=None,
                 logger.warning(f"outfile exits and skip: {outfile}")
             else:
                 mpi_util.write_tup_list_to_tif(val_tup_list, outfile, height=info.height, width=info.width,
-                                               geos=info.geos, proj=info.proj, gdal_dtype=info.gdal_dtype,
+                                               geos=info.geos, proj=info.proj, gdal_dtype=gdal.GDT_Int16,
                                                nodata=const.Int16_NoData)
 
 
@@ -105,8 +107,17 @@ def process_vi(sat: Satellite, indir, deg_tile, vi_band, composite: Composite, o
         bandfiles_vi.append(cur_bandfiles_vi)
 
     all_bandfiles_vi = list(itertools.chain.from_iterable(bandfiles_vi))
+    if len(all_bandfiles_vi) == 0:
+        raise ValueError(f"no VI ({vi_band}) files found in {indir} for tile {deg_tile} "
+                         f"({start_comp_intv.to_string()}-{end_comp_intv.to_string()})")
     vi_img_space = ImgSpace(sat, all_bandfiles_vi)
-    invalid_data = list(composite.invalid_data) if composite.invalid_data else [int(vi_img_space.info.nodata)]
+    # Prefer the VI raster's own NoData (-32768) so band nodata overrides (e.g. 0 on S2 SR) never corrupt signed VI
+    if vi_img_space.info.nodata is not None:
+        invalid_data = [int(vi_img_space.info.nodata)]
+    elif composite.invalid_data:
+        invalid_data = list(composite.invalid_data)
+    else:
+        invalid_data = [const.Int16_NoData]
     dict_vi_info, dict_val_tup_list_vi_stat = metrics.calc_vi_info_dict(
         vi_img_space, batch_size_in_height, batch_size_in_width, invalid_data=invalid_data)
 
@@ -121,7 +132,7 @@ def process_vi(sat: Satellite, indir, deg_tile, vi_band, composite: Composite, o
             logger.warning(f"outfile exits and skip: {outfile}")
         else:
             mpi_util.write_tup_list_to_tif(val_tup_list, outfile, height=info.height, width=info.width,
-                                           geos=info.geos, proj=info.proj, gdal_dtype=info.gdal_dtype,
+                                           geos=info.geos, proj=info.proj, gdal_dtype=gdal.GDT_Int16,
                                            nodata=const.Int16_NoData)
 
     return dict_vi_info
@@ -156,13 +167,22 @@ def process_single_band(sat: Satellite, indir, deg_tile, band_name, vi_band, com
         bandfiles.append(cur_bandfiles)
 
     all_bandfiles = list(itertools.chain.from_iterable(bandfiles))
+    if len(all_bandfiles) == 0:
+        logger.warning(f"no band files found for band {band_name} in {indir} ({deg_tile}), skip.")
+        return
     img_space = ImgSpace(sat, all_bandfiles)
     tile_outdir = f"{outdir}/{start_comp_intv.to_string()}-{end_comp_intv.to_string()}/{deg_tile}/{comp_freq.name}"
     if band_name == vi_band:
         with_vi_rank = False
     else:
         with_vi_rank = True
-    invalid_data = list(composite.invalid_data) if composite.invalid_data else [int(img_space.info.nodata)]
+    # Prefer the raster's own NoData metadata (e.g. 0 on S2 SR, -32768 on NBAR/VI)
+    if img_space.info.nodata is not None:
+        invalid_data = [int(img_space.info.nodata)]
+    elif composite.invalid_data:
+        invalid_data = list(composite.invalid_data)
+    else:
+        invalid_data = [const.Int16_NoData]
     _core_do(img_space, dict_vi_info, tile_outdir, basename, batch_size_in_height, batch_size_in_width,
              with_overwrite, vi_band, with_vi_rank, invalid_data=invalid_data)
 

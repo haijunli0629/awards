@@ -48,8 +48,8 @@ def do(infile, resolution, outfile, method='nearest', with_overwrite=False, noda
 def do_by_cmd(infile, resolution: int, outfile):
     func.mkdir_for_file(outfile)
     logger.debug("resample, infile: %s, resolution: %s, outfile: %s" % (infile, resolution, outfile))
-    cmd = "gdal_translate -of GTiff -r nearest -co BIGTIFF=YES -co COMPRESS=LZW -co PREDICTOR=2 -co TILED=YES " \
-          "-tr %s %s %s %s" % (resolution, resolution, infile, outfile)
+    cmd = ["gdal_translate -of GTiff -r nearest -co BIGTIFF=YES -co COMPRESS=LZW -co PREDICTOR=2 -co TILED=YES "
+           "-tr %s %s %s %s" % (resolution, resolution, infile, outfile)]
     func.run_cmd(cmd, shell=True)
 
 
@@ -65,6 +65,7 @@ def main():
                         help="output file")
     parser.add_argument("-r",
                         "--resolution",
+                        type=float,
                         required=True,
                         help="target resolution")
     parser.add_argument("-m",
@@ -74,6 +75,7 @@ def main():
                         help="resample method")
     parser.add_argument("-nodata",
                         "--nodata",
+                        type=float,
                         required=False,
                         help="no data value")
     args_util.add_arg_for_overwrite(parser)

@@ -45,9 +45,10 @@ def process_single_band(sat: Satellite, indir, band_name, year,
     comp_cnt = comp_rule.cnt
     if nth_of_frequencies is not None:
         for num in nth_of_frequencies:
-            if num > comp_cnt:
+            if num <= 0 or num > comp_cnt:
                 raise ValueError("the number [%s] in nth_of_frequencies [%s] should be less than composite_cnt [%s] "
-                                 "when using composite rule [%s]" % (num, nth_of_frequencies, comp_cnt, composite.rule))
+                                 "and greater than 0 when using composite rule [%s]" %
+                                 (num, nth_of_frequencies, comp_cnt, composite.rule))
 
     deg_img_util = DegCompImgUtil(sat)
     # -------------- 1. build image space, read all val/doy/idx images at once into memory
@@ -75,7 +76,7 @@ def process_single_band(sat: Satellite, indir, band_name, year,
         idx_imgs.append(cur_meta_idx_img)
     if len(val_imgs) == 0:
         raise ValueError(f"no files found for intervals for band ({band_name}) in dir ({indir})")
-    img_space = LinearGapFillImgSpace(sat, comp_rule, intervals, val_imgs, doy_imgs, idx_imgs)
+    img_space = LinearGapFillImgSpace(sat, comp_rule, intervals, val_imgs, doy_imgs, idx_imgs, comp=composite)
 
     # -------------- 2. read data in root rank, send to other ranks
     info = img_space.info
@@ -90,34 +91,45 @@ def process_single_band(sat: Satellite, indir, band_name, year,
     # read data in root rank and send to other ranks
     df_dict = mpi_util.send_recv_img_space_x_arr(img_space, info.width, info.height,
                                                  batch_size_in_height, batch_size_in_width,
-                                                 n_batch, n_batch_height, n_batch_width, rank_size, tag_str="gap_fill")
+                                                 n_batch, n_batch_height, n_batch_width, rank_size,
+                                                 check_dtype=False, tag_str="gap_fill")
 
     # -------------- 3. interpolate for all intervals
     for i in range(1, comp_cnt + 1):
         if nth_of_frequencies is not None and i not in nth_of_frequencies:
             logger.debug("only interpolation for nth_of_frequencies: %s, skip current: %s" % (nth_of_frequencies, i))
             continue
-        if i == 1 or i == comp_cnt:
-            logger.warning("can not apply linear interpolation to the fist/last composite image, skipping")
-            continue
-        max_interval = img_space.max_valid_interval
-        min_interval = img_space.min_valid_interval
-        if not (min_interval < i < max_interval):
-            logger.warning(f"tgt_interval ({i}) is not in the valid range, min_interval: {min_interval}, "
-                           f"max_interval: {max_interval}, boundary interval should be excluded, skip.")
+        if i not in intervals:
             continue
 
         basename = f"{sat.name}.{const.HLS_C30}.{tile}"
         suffix = f"{comp_freq.name}.{year}.{i:02d}.{band_name}.tif"
         outfile, out_meta_idx, out_meta_doy, out_meta_granule = CompImgUtil._gen_related_filepaths(
             outdir, basename, suffix, with_individual_meta)
-        # current image to be interpolated
-        cur_img = outfile.replace(outdir, indir)
-        logger.info("%s/%s: cur_img: %s" % (i, comp_cnt, cur_img))
         if not with_overwrite:
             if file_util.exists(outfile) and file_util.exists(out_meta_idx) and file_util.exists(out_meta_doy):
                 logger.warning(f"all outputs exist, skip. outfile: {outfile}")
                 continue
+
+        max_interval = img_space.max_valid_interval
+        min_interval = img_space.min_valid_interval
+        if i == 1 or i == comp_cnt or not (min_interval < i < max_interval):
+            if rank == ROOT:
+                in_img, in_meta_idx, in_meta_doy, in_meta_granule = CompImgUtil._gen_related_filepaths(
+                    indir, basename, suffix, with_individual_meta)
+                logger.info(f"boundary interval {i} (valid range {min_interval}..{max_interval}): copying source files to {outdir}")
+                for src, dst in (
+                    (in_img, outfile),
+                    (in_meta_idx, out_meta_idx),
+                    (in_meta_doy, out_meta_doy),
+                    (in_meta_granule, out_meta_granule),
+                ):
+                    if file_util.exists(src):
+                        file_util.cp(src, dst, with_overwrite=with_overwrite)
+            continue
+
+        cur_img = outfile.replace(outdir, indir)
+        logger.info("%s/%s: cur_img: %s" % (i, comp_cnt, cur_img))
         _mpi_linear_gap_fill.do(img_space, i, df_dict,
                                 outfile, batch_size_in_height, batch_size_in_width,
                                 out_meta_idx, out_meta_doy, with_overwrite)
@@ -126,11 +138,17 @@ def process_single_band(sat: Satellite, indir, band_name, year,
 def do(indir, band_list, year, nodata, frequency, outdir, nth_of_frequencies,
        batch_size_in_height, batch_size_in_width,
        with_overwrite=False, with_individual_meta=False):
-    comp_freq = FREQUENCY_DICT[frequency]
+    comp_freq = FREQUENCY_DICT.get(frequency)
     if comp_freq is None:
-        raise ValueError("unsupported frequency: %s \n %s" % frequency, const.COMPOSITE_FREQUENCY_USAGE)
+        raise ValueError("unsupported frequency: %s \n %s" % (frequency, const.COMPOSITE_FREQUENCY_USAGE))
 
-    composite = Composite(comp_freq, invalid_data=[nodata])
+    if isinstance(nodata, (list, tuple)):
+        invalid_data = [int(v) for v in nodata]
+    elif nodata is not None:
+        invalid_data = [int(nodata)]
+    else:
+        invalid_data = [const.HLS_NO_DATA]
+    composite = Composite(comp_freq, invalid_data=invalid_data)
 
     for band in band_list:
         process_single_band(Satellite.HLS, indir, band, year, composite, outdir, nth_of_frequencies,
@@ -229,4 +247,4 @@ if __name__ == '__main__':
 
     except Exception as e:
         logger.exception(e)
-        exit(-1)
+        comm.Abort(1)

@@ -8,6 +8,7 @@
 
 import argparse
 import logging
+import sys
 from datetime import datetime
 
 from osgeo import gdal
@@ -36,6 +37,7 @@ def main():
     parser.add_argument("-id_field",
                         "--id_field",
                         required=False,
+                        default=FIELD_FID,
                         help="id field in point shapefile, default: FID in the feature")
     parser.add_argument("-out_csv",
                         "--out_csv",
@@ -69,7 +71,6 @@ if __name__ == '__main__':
         main()
 
         logger.info("done. running_time: %s" % (datetime.now() - begin_time))
-        import sys
     except Exception as e:
         logger.exception(e)
         sys.exit(-1)

@@ -48,7 +48,7 @@ def process_single_band(base_indir, base_outdir, year, tile, band_str,
                         is_first_band=False,
                         with_invalid=False,
                         with_skip_no_files_comp=False):
-    empty, granule_dirs, infiles, = _basic_mpi_band_basic_comp\
+    empty, granule_dirs, infiles, _ = _basic_mpi_band_basic_comp\
         .get_granules_files(base_indir, year, tile, band_str, composite)
     if empty:
         logger.warning(f"granule_dirs or infiles are empty, dir: {base_indir}, band_str: {band_str}, "

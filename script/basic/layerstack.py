@@ -10,6 +10,7 @@
 
 import argparse
 import logging
+import os
 import sys
 from datetime import datetime
 
@@ -41,8 +42,8 @@ def do(indir, suffix, outfile, with_overwrite=False, with_txt=True, with_overvie
 
     if with_txt:
         logger.info("write files txt...")
-        filelist = outfile.replace(".tif", ".files.txt")
-        with open(filelist, 'a') as the_file:
+        filelist = f"{os.path.splitext(outfile)[0]}.files.txt"
+        with open(filelist, 'w') as the_file:
             for file in files:
                 the_file.write(f'{file}\n')
     if with_overview:

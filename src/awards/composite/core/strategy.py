@@ -220,7 +220,7 @@ class SumComposite(Composite):
 
     def __init__(self, freq: CompositeFrequency, invalid_data: List):
         super().__init__(freq, invalid_data)
-        self.name = "CntComposite"
+        self.name = "SumComposite"
 
     def do_composite(self, df: pd.DataFrame, dtype):
         df_valid = df[~df.isin(self.invalid_data)]
@@ -243,58 +243,33 @@ class NthMaxComposite(Composite):
         if self.nth <= 0:
             raise ValueError("nth (%s) must be an integer greater than 0" % nth)
 
-    @staticmethod
-    @nb.jit(nopython=True, cache=True)
-    def _nb_composite(arr, invalid_data, dtype):
-        arr = nb_util.replace(arr, invalid_data, np.nan)
-        arr_median = nb_util.nan_median(arr, axis=1)
-
-        # we do not calculate the median directly, due to the median value might not be in the array for even columns
-        # due to the sorted files, the value on an earlier date will be used as the median value
-        (n_row, n_col) = arr.shape
-        arr_med_val = np.full((n_row,), np.nan)
-        arr_med_col_idx = np.full((n_row,), np.nan)
-        for i in range(n_row):
-            row = arr[i]
-            med = arr_median[i]
-            min_abs = np.inf
-            col_idx = 0
-            for j in range(n_col):
-                cur_band_val = row[j]
-                if math.isnan(cur_band_val):
-                    continue
-                cur_abs = abs(cur_band_val - med)
-                if cur_abs < min_abs:
-                    min_abs = cur_abs
-                    col_idx = j
-
-            # metadata: the idx of SAFE tiles during time window as the column
-            arr_med_val[i] = row[col_idx]  # find the median value for the composite
-            arr_med_col_idx[i] = col_idx  # find the column idx of median value
-
-        arr_med_val = arr_med_val.astype(dtype)
-        arr_idx = arr_med_col_idx.astype(np.int16)
-        return arr_med_val, arr_idx
-
     def do_composite(self, df: pd.DataFrame, dtype):
-        col_cnt = df.shape[1]
-        if self.nth > df.shape[1]:
-            raise ValueError("invalid nth (%s), only %s column in df" % (self.nth, col_cnt))
-        df_valid = df.replace(self.invalid_data, -np.inf)
-        arr_sort = -np.sort(-df_valid.values, axis=1)  # sorted columns on the row-basis, descending
-        arr_argsort = (-df_valid.values).argsort(axis=1)  # column index sorted descending
+        n_rows, col_cnt = df.shape
+        if self.nth > col_cnt:
+            arr_comp = np.full((n_rows,), np.nan, dtype=np.float64)
+            arr_idx = np.full((n_rows,), const.Int16_NoData, dtype=np.int16)
+            return arr_comp, arr_idx
+
+        arr = df.to_numpy(dtype=np.float64, copy=True)
+        if self.invalid_data:
+            for nd in self.invalid_data:
+                if nd is not None:
+                    arr[arr == nd] = np.nan
+        arr_masked = np.where(np.isnan(arr), -np.inf, arr)
+        arr_sort = -np.sort(-arr_masked, axis=1)  # sorted columns on the row-basis, descending
+        arr_argsort = (-arr_masked).argsort(axis=1)  # column index sorted descending
 
         tgt_idx = self.nth - 1
-        val_col_name = "max_%d_th" % self.nth
-        col_col_name = "max_%d_th_col" % self.nth
+        vals = arr_sort[:, tgt_idx]
+        invalid_mask = ~np.isfinite(vals)
 
-        df_stat = pd.DataFrame()
-        df_stat[val_col_name] = arr_sort[:, tgt_idx]
-        df_stat[col_col_name] = df_valid.columns[arr_argsort[:, tgt_idx]]
-        df_stat.replace(-np.inf, self.fill_val, inplace=True)
-
-        arr_comp = df_stat[val_col_name].to_numpy().astype(dtype)
-        arr_idx = df_stat[col_col_name]
+        arr_comp = np.where(invalid_mask, np.nan, vals)
+        raw_cols = np.asarray(df.columns)[arr_argsort[:, tgt_idx]]
+        try:
+            col_indices = raw_cols.astype(np.int16)
+            arr_idx = np.where(invalid_mask, const.Int16_NoData, col_indices).astype(np.int16)
+        except (ValueError, TypeError):
+            arr_idx = np.where(invalid_mask, const.Int16_NoData, arr_argsort[:, tgt_idx]).astype(np.int16)
         return arr_comp, arr_idx
 
 
@@ -313,24 +288,32 @@ class NthMinComposite(Composite):
             raise ValueError("nth (%s) must be an integer greater than 0" % nth)
 
     def do_composite(self, df: pd.DataFrame, dtype):
-        col_cnt = df.shape[1]
-        if self.nth > df.shape[1]:
-            raise ValueError("invalid nth (%s), only %s column in df" % (self.nth, col_cnt))
-        df_valid = df.replace(self.invalid_data, np.inf)
-        arr_sort = np.sort(df_valid.values, axis=1)  # sorted columns on the row-basis, ascending
-        arr_argsort = df_valid.values.argsort(axis=1)  # column index sorted
+        n_rows, col_cnt = df.shape
+        if self.nth > col_cnt:
+            arr_comp = np.full((n_rows,), np.nan, dtype=np.float64)
+            arr_idx = np.full((n_rows,), const.Int16_NoData, dtype=np.int16)
+            return arr_comp, arr_idx
+
+        arr = df.to_numpy(dtype=np.float64, copy=True)
+        if self.invalid_data:
+            for nd in self.invalid_data:
+                if nd is not None:
+                    arr[arr == nd] = np.nan
+        arr_masked = np.where(np.isnan(arr), np.inf, arr)
+        arr_sort = np.sort(arr_masked, axis=1)  # sorted columns on the row-basis, ascending
+        arr_argsort = arr_masked.argsort(axis=1)  # column index sorted ascending
 
         tgt_idx = self.nth - 1
-        val_col_name = "min_%d_th" % self.nth
-        col_col_name = "min_%d_th_col" % self.nth
+        vals = arr_sort[:, tgt_idx]
+        invalid_mask = ~np.isfinite(vals)
 
-        df_stat = pd.DataFrame()
-        df_stat[val_col_name] = arr_sort[:, tgt_idx]
-        df_stat[col_col_name] = df_valid.columns[arr_argsort[:, tgt_idx]]
-        df_stat.replace(np.inf, self.fill_val, inplace=True)
-
-        arr_comp = df_stat[val_col_name].to_numpy().astype(dtype)
-        arr_idx = df_stat[col_col_name]
+        arr_comp = np.where(invalid_mask, np.nan, vals)
+        raw_cols = np.asarray(df.columns)[arr_argsort[:, tgt_idx]]
+        try:
+            col_indices = raw_cols.astype(np.int16)
+            arr_idx = np.where(invalid_mask, const.Int16_NoData, col_indices).astype(np.int16)
+        except (ValueError, TypeError):
+            arr_idx = np.where(invalid_mask, const.Int16_NoData, arr_argsort[:, tgt_idx]).astype(np.int16)
         return arr_comp, arr_idx
 
 
@@ -353,12 +336,14 @@ class MedianComposite(Composite):
         # due to the sorted files, the value on an earlier date will be used as the median value
         (n_row, n_col) = arr.shape
         arr_med_val = np.full((n_row,), np.nan)
-        arr_med_col_idx = np.full((n_row,), np.nan)
+        arr_med_col_idx = np.full((n_row,), const.Int16_NoData, dtype=np.int16)
         for i in range(n_row):
             row = arr[i]
             med = arr_median[i]
+            if math.isnan(med):
+                continue
             min_abs = np.inf
-            col_idx = 0
+            col_idx = -1
             for j in range(n_col):
                 cur_band_val = row[j]
                 if math.isnan(cur_band_val):
@@ -368,16 +353,17 @@ class MedianComposite(Composite):
                     min_abs = cur_abs
                     col_idx = j
 
-            # metadata: the idx of SAFE tiles during time window as the column
-            arr_med_val[i] = row[col_idx]  # find the median value for the composite
-            arr_med_col_idx[i] = col_idx  # find the column idx of median value
+            if col_idx >= 0:
+                # metadata: the idx of SAFE tiles during time window as the column
+                arr_med_val[i] = row[col_idx]  # find the median value for the composite
+                arr_med_col_idx[i] = col_idx  # find the column idx of median value
 
-        arr_med_val = arr_med_val.astype(dtype)
-        arr_idx = arr_med_col_idx.astype(np.int16)
-        return arr_med_val, arr_idx
+        return arr_med_val, arr_med_col_idx
 
     def do_composite(self, df: pd.DataFrame, dtype):
-        return self._nb_composite(df.to_numpy(), self.invalid_data, dtype)
+        nd_list = [float(v) for v in self.invalid_data if v is not None] if self.invalid_data else []
+        arr_med_val, arr_idx = self._nb_composite(df.to_numpy(), nd_list, dtype)
+        return arr_med_val, arr_idx
 
 
 class MeanComposite(Composite):
@@ -389,7 +375,7 @@ class MeanComposite(Composite):
 
     def do_composite(self, df: pd.DataFrame, dtype):
         df = df.replace(self.invalid_data, np.nan)
-        arr_mean = df.mean(axis=1)
+        arr_mean = df.mean(axis=1).to_numpy()
         return arr_mean, None
 
 

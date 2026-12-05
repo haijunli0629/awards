@@ -71,23 +71,20 @@ class RfImgSpace:
 
     def check_metrics(self):
         key = "metrics"
-        s2_metrics = rf_util.get_conf_features_list_by_section_key(self.conf, "s2", key)
-        s2_vi_metrics = rf_util.get_conf_features_list_by_section_key(self.conf, "s2_vi", key)
-        topo_metrics = rf_util.get_conf_features_list_by_section_key(self.conf, "topography", key)
+        s2_metrics = rf_util.get_conf_feats_list_by_section_key(self.conf, "s2", key)
+        s2_vi_metrics = rf_util.get_conf_feats_list_by_section_key(self.conf, "s2_vi", key)
+        topo_metrics = rf_util.get_conf_feats_list_by_section_key(self.conf, "topography", key)
 
         self.s2_cnt = len(s2_metrics)
         self.s2_vi_cnt = len(s2_vi_metrics)
         self.t_cnt = len(topo_metrics)
         metrics = s2_metrics + s2_vi_metrics + topo_metrics
 
-        train_metrics = rf_util.get_conf_features_list_by_section_key(self.conf, "train", key)
+        train_metrics = rf_util.get_conf_feats_list_by_section_key(self.conf, "train", key)
 
-        # remove blank lines, duplicates in list
-        self.metrics = list(set(filter(None, metrics)))
-        self.train_metrics = list(set(filter(None, train_metrics)))
-
-        self.metrics = np.sort(self.metrics)
-        self.train_metrics = np.sort(self.train_metrics)
+        # remove blank lines and duplicates while preserving configured feature order
+        self.metrics = list(dict.fromkeys(filter(None, metrics)))
+        self.train_metrics = list(dict.fromkeys(filter(None, train_metrics)))
 
         len_metrics = len(self.metrics)
         len_train_metrics = len(self.train_metrics)
@@ -142,6 +139,7 @@ class RfImgSpace:
             logger.debug("reading file %s/%s: %s" % (i + 1, count, tif_path))
             ds = gdal.Open(tif_path)
             arr_1d = readDs2Arr1D(ds, 1, xoff=xoff, yoff=yoff, xsize=xsize, ysize=ysize)
+            ds = None
             data_dict[self.metrics[i]] = arr_1d
             i += 1
 

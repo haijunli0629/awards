@@ -43,9 +43,10 @@ def process_single_band(sat: Satellite, indir, resolution, band_name,
     comp_cnt = comp_rule.cnt
     if nth_of_frequencies is not None:
         for num in nth_of_frequencies:
-            if num > comp_cnt:
+            if num <= 0 or num > comp_cnt:
                 raise ValueError("the number [%s] in nth_of_frequencies [%s] should be less than composite_cnt [%s] "
-                                 "when using composite rule [%s]" % (num, nth_of_frequencies, comp_cnt, composite.rule))
+                                 "and greater than 0 when using composite rule [%s]" %
+                                 (num, nth_of_frequencies, comp_cnt, composite.rule))
 
     if not file_util.exists(indir):
         raise ValueError(f"indir not exist: {indir}")
@@ -112,7 +113,8 @@ def process_single_band(sat: Satellite, indir, resolution, band_name,
     # read data in root rank and send to other ranks
     df_dict = mpi_util.send_recv_img_space_x_arr(img_space, info.width, info.height,
                                                  batch_size_in_height, batch_size_in_width,
-                                                 n_batch, n_batch_height, n_batch_width, rank_size, tag_str="gap_fill")
+                                                 n_batch, n_batch_height, n_batch_width, rank_size,
+                                                 check_dtype=False, tag_str="gap_fill")
 
     # -------------- 3. interpolate for all intervals
     for i in range(1, comp_cnt + 1):
@@ -135,9 +137,9 @@ def process_single_band(sat: Satellite, indir, resolution, band_name,
         # copy meta granule if source file exist
         granule_filename = file_util.get_filename_in_path(meta_granule)
         in_granule = f"{indir}/{granule_filename}"
-        if file_util.exists(in_granule) and not file_util.exists(meta_granule):
+        if file_util.exists(in_granule) and (with_overwrite or not file_util.exists(meta_granule)):
             if rank == ROOT:
-                file_util.cp(in_granule, meta_granule)
+                file_util.cp(in_granule, meta_granule, with_overwrite=with_overwrite)
 
         if not with_overwrite:
             if file_util.exists(outfile) and file_util.exists(out_meta_idx) and file_util.exists(out_meta_doy):
@@ -153,11 +155,11 @@ def process_single_band(sat: Satellite, indir, resolution, band_name,
                     indir, basename, suffix, with_individual_meta)
                 logger.info(f"boundary interval {i} (valid range {min_interval}..{max_interval}): copying source files to {outdir}")
                 if file_util.exists(in_img):
-                    file_util.cp(in_img, outfile)
+                    file_util.cp(in_img, outfile, with_overwrite=with_overwrite)
                 if file_util.exists(in_meta_idx):
-                    file_util.cp(in_meta_idx, out_meta_idx)
+                    file_util.cp(in_meta_idx, out_meta_idx, with_overwrite=with_overwrite)
                 if file_util.exists(in_meta_doy):
-                    file_util.cp(in_meta_doy, out_meta_doy)
+                    file_util.cp(in_meta_doy, out_meta_doy, with_overwrite=with_overwrite)
             continue
 
         cur_img = "%s/%s" % (indir, file_util.get_filename_in_path(outfile))
@@ -177,10 +179,6 @@ def do(indir, resolution, band_list, year, nodata_list, frequency, outdir, nth_o
     composite = Composite(comp_freq, invalid_data=nodata_list)
 
     for band in band_list:
-        try:
-            process_single_band(Satellite.S2, indir, resolution, band, year, composite, outdir, nth_of_frequencies,
-                                batch_size_in_height, batch_size_in_width, with_overwrite, with_individual_meta)
-        except Exception as e:
-            logger.error(f"error for band: {band}")
-            logger.exception(e)  # continue
+        process_single_band(Satellite.S2, indir, resolution, band, year, composite, outdir, nth_of_frequencies,
+                            batch_size_in_height, batch_size_in_width, with_overwrite, with_individual_meta)
 

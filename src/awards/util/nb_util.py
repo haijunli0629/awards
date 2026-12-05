@@ -34,35 +34,34 @@ def nan_percentile_1d_with_method(a, q, method='nearest'):
     return np.nanpercentile(a, q, method=method)
 
 
+@nb.jit(nopython=True, cache=True)
+def _nearest_nanpercentile_1d(arr, q):
+    valid = arr[~np.isnan(arr)]
+    n = len(valid)
+    if n == 0:
+        return np.nan
+    valid_sorted = np.sort(valid)
+    idx = int(round((n - 1) * (q / 100.0)))
+    if idx < 0:
+        idx = 0
+    elif idx >= n:
+        idx = n - 1
+    return valid_sorted[idx]
+
+
 # https://stackoverflow.com/questions/60015245/numpy-nanpercentile-is-extremely-slow
 @nb.jit(nopython=True, cache=True)
 def nan_percentile(a, q, axis=0):
-    """Faster implementation of np.nanpercentile
-
-    This implementation always takes the percentile along axis 0.
-    Uses numba to speed up the calculation by more than 7x.
-
-    Function is equivalent to np.nanpercentile(arr, <percentiles>, axis=0)
-
-    Params:
-        a (np.array): Array to calculate percentiles for
-        q : percentile to calculate
-        axis: 0 default in column
-
-    Returns:
-        (np.array) Array in axis
-
-    """
+    """Faster implementation of np.nanpercentile with nearest-rank selection."""
     (n_row, n_col) = a.shape
-    out = None
     if axis == 0:
         out = np.empty((n_col,))
         for i in range(n_col):
-            out[i] = np.nanpercentile(a[:, i], q, interpolation='nearest')
+            out[i] = _nearest_nanpercentile_1d(a[:, i], q)
     elif axis == 1:
         out = np.empty((n_row,))
         for i in range(n_row):
-            out[i] = np.nanpercentile(a[i, :], q, interpolation='nearest')
+            out[i] = _nearest_nanpercentile_1d(a[i, :], q)
     else:
         raise ValueError("unknown axis")
     return out
@@ -210,19 +209,27 @@ def is_nan_all(arr):
 @nb.jit(nopython=True, cache=True)
 def mask_by_qa(arr, arr_qa, qa_clear=const.QA_CLEAR, qa_ha=const.QA_HA):
     """
-    for each row (timeseries pixels), if clear/ha obs exist both, we will mask out the ha obs. as NaN
-        note: the nodata value in arr/arr_qa should be replaced as Nan before this calling function
-    @param arr:
-    @param arr_qa:
-    @param qa_clear:
-    @param qa_ha:
-    @return:
+    for each row (timeseries pixels), if clear/ha obs with valid band values exist both,
+    mask out the ha obs. as NaN.
+        note: the nodata value in arr/arr_qa should be replaced as Nan before calling this function
     """
     (n_row, n_col) = arr.shape
     out_arr = arr.astype(np.float64)
     for i in range(0, n_row):
         row_qa = arr_qa[i]
-        if _is_mixed_qa(row_qa, qa_clear, qa_ha):
+        has_valid_clear = False
+        has_valid_ha = False
+        for j in range(0, n_col):
+            if math.isnan(out_arr[i][j]):
+                continue
+            qa = row_qa[j]
+            if math.isnan(qa):
+                continue
+            if qa == qa_clear:
+                has_valid_clear = True
+            elif qa == qa_ha:
+                has_valid_ha = True
+        if has_valid_clear and has_valid_ha:
             for j in range(0, n_col):
                 qa = row_qa[j]
                 if math.isnan(qa):

@@ -9,6 +9,7 @@ import logging
 
 import numba as nb
 import numpy as np
+from osgeo import gdal
 
 from awards.common import const, gdal_func
 from awards.common.gdal_func import ImgBasicInfo
@@ -81,7 +82,7 @@ def _core_calculation_numba(arr_in, arr_sza, arr_saa, arr_vza, arr_vaa, arr_mask
     raw_nbar = arr_c_factors * arr_in * SR_SCALE
     out = np.empty(arr_in.shape, dtype=np.int16)
     for i in range(arr_in.size):
-        if arr_mask.flat[i] == 0 or np.isnan(raw_nbar.flat[i]):
+        if arr_mask.flat[i] == 0 or not np.isfinite(raw_nbar.flat[i]):
             out.flat[i] = nodata
         else:
             v = round(raw_nbar.flat[i])
@@ -105,13 +106,14 @@ def do(infile, band, sza_file, saa_file, vza_file, vaa_file, outfile, with_overw
         logger.warning("the target outfile exists, skip. file: %s" % outfile)
         return
     img_info = ImgBasicInfo(infile)
-    nodata = img_info.nodata
-    if nodata is None:
-        nodata = const.Int16_NoData
+    in_nodata = img_info.nodata
+    if in_nodata is None:
+        in_nodata = const.Int16_NoData
+    out_nodata = const.Int16_NoData
     logger.debug("do brdf correction for infile: %s" % infile)
 
     arr_in_int = gdal_func.readFile2Arr1d(infile)
-    arr_mask = (arr_in_int != nodata).astype(np.uint8)  # 1 = valid, 0 = nodata
+    arr_mask = (arr_in_int != in_nodata).astype(np.uint8)  # 1 = valid, 0 = nodata
 
     arr_in = arr_in_int / SR_SCALE
     arr_sza = gdal_func.readFile2Arr1d(sza_file) / ANGLE_SCALE
@@ -120,11 +122,12 @@ def do(infile, band, sza_file, saa_file, vza_file, vaa_file, outfile, with_overw
     arr_vaa = gdal_func.readFile2Arr1d(vaa_file) / ANGLE_SCALE
 
     brdf_param = c_factor.BRDF_PARAMS[band]
-    arr_nbar = core_calculation(brdf_param, arr_in, arr_sza, arr_saa, arr_vza, arr_vaa, arr_mask, nodata=nodata)
+    arr_nbar = core_calculation(brdf_param, arr_in, arr_sza, arr_saa, arr_vza, arr_vaa, arr_mask, nodata=out_nodata)
 
     # lat, lon = gdal_func.get_center_latlon(infile)
     # arr_nbar = core_calculation_fixed_lat(brdf_param, arr_in, arr_sza, arr_saa, arr_vza, arr_vaa, arr_mask, lat)
 
     logger.info("write outfile: %s" % outfile)
-    gdal_func.writeArr2TifWithRefFile(infile, outfile, arr_nbar, noData=nodata)
+    gdal_func.writeArr2TifWithRefFile(infile, outfile, arr_nbar, gdal_dtype=gdal.GDT_Int16,
+                                      noData=out_nodata, with_overwrite=with_overwrite)
 

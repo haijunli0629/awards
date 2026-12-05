@@ -8,6 +8,7 @@ import sys
 from datetime import datetime
 
 import pandas as pd
+from osgeo import gdal
 
 from awards.common import gdal_func
 from awards.util import args_util, file_util
@@ -55,7 +56,8 @@ def do(infile, maskfile, outfile, class_ids, prob_thresholds, with_overwrite=Fal
     arr_classes = core_prob_to_class_with_mask(arr, arr_mask, class_ids, prob_thresholds)
 
     logger.info("write outfile: %s" % outfile)
-    gdal_func.writeArr2TifWithRefFile(reference_file=infile, outfile=outfile, arr1d=arr_classes, noData=255)
+    gdal_func.writeArr2TifWithRefFile(reference_file=infile, outfile=outfile, arr1d=arr_classes,
+                                      gdal_dtype=gdal.GDT_Byte, noData=255, with_overwrite=with_overwrite)
 
 
 def main():

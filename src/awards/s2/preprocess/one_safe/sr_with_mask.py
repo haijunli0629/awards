@@ -71,7 +71,7 @@ def do(safe_dir, with_overwrite=False, with_range_limit=True):
                 shutil.copyfile(infile, tmp_valid_file)
 
             logger.info("sr_with_mask, apply msk (%s)..." % band)
-            apply_mask.do(tmp_valid_file, final_cld_msk, outfile)
+            apply_mask.do(tmp_valid_file, final_cld_msk, outfile, with_overwrite=with_overwrite)
             os.chmod(outfile, 0o644)
 
     flag_file = file_util.touch_newest_flag(safe_dir, const.SUFFIX_SR_MASKED_SUCCESS)

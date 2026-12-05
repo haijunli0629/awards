@@ -22,6 +22,9 @@ logger = logging.getLogger(__name__)
 
 
 def do(xml, outdir, resolution=S2MetaUtil.INT_R10M, with_overwrite=False):
+    if resolution is None:
+        resolution = S2MetaUtil.INT_R10M
+    res_str = f"{resolution}m"
     # Load the angle observations from the metadata
     tile_prefix = S2MetaUtil.get_simple_tile_base(xml)
     img_info = S2MetaUtil.get_img_base_info(xml, resolution)
@@ -34,29 +37,29 @@ def do(xml, outdir, resolution=S2MetaUtil.INT_R10M, with_overwrite=False):
     geos = img_info.geos
 
     # interpolation from 5km to resolution for solar zenith/azimuth angle values
-    # rescale as int16
+    # store as UInt16 (0..36000) so azimuths > 327.67 deg never overflow signed Int16
     logger.info("interpolate_2d for sza...")
     # T50UQV_20190729T025549_SZA_10m.tif
-    outfile_sza = "%s/%s_%s_%s.tif" % (outdir, tile_prefix, const.ANGLE_SZA, R10M)
+    outfile_sza = "%s/%s_%s_%s.tif" % (outdir, tile_prefix, const.ANGLE_SZA, res_str)
     if not with_overwrite and file_util.exists(outfile_sza):
         logger.warning("the target outfile exists, skip. file: %s" % outfile_sza)
     else:
         arr_sza_intp = c_factor.interp2d_as_int(df_sza.to_numpy(), width, height)
         logger.info("write for sza: %s" % outfile_sza)
         gdal_func.writeArr2Tif(outfile_sza, arr_sza_intp, 1, 0,
-                               gdal_dtype=gdalconst.GDT_Int16,
+                               gdal_dtype=gdalconst.GDT_UInt16,
                                geos=geos,
                                proj=proj)
 
     logger.info("interpolate_2d for saa...")
-    outfile_saa = "%s/%s_%s_%s.tif" % (outdir, tile_prefix, const.ANGLE_SAA, R10M)
+    outfile_saa = "%s/%s_%s_%s.tif" % (outdir, tile_prefix, const.ANGLE_SAA, res_str)
     if not with_overwrite and file_util.exists(outfile_saa):
         logger.warning("the target outfile exists, skip. file: %s" % outfile_saa)
     else:
         arr_saa_intp = c_factor.interp2d_as_int(df_saa.to_numpy(), width, height, is_azimuth=True)
         logger.info("write for saa: %s" % outfile_saa)
         gdal_func.writeArr2Tif(outfile_saa, arr_saa_intp, 1, 0,
-                               gdal_dtype=gdalconst.GDT_Int16,
+                               gdal_dtype=gdalconst.GDT_UInt16,
                                geos=geos,
                                proj=proj)
 
@@ -78,6 +81,7 @@ def main():
                         "--resolution",
                         required=False,
                         type=int,
+                        default=S2MetaUtil.INT_R10M,
                         help="resolution, default is 10, i.e. 10m")
     args_util.add_arg_for_overwrite(parser)
     args = parser.parse_args()

@@ -32,10 +32,14 @@ def do_tiling(infiles, tile_shp, outfile, with_average_fn=True, with_overwrite=F
     if we make a vrt mosaic then clip the vrt, there will be some unmatched value errors
     so, here we clip all infiles by shapefile saperately, then build vrt and translate the vrt into tif file
     """
+    if not infiles:
+        logger.error(f"no input files provided for outfile: {outfile}")
+        return False
     info = ImgBasicInfo(infiles[0])
     noData = info.nodata
     if noData is None:
         noData = 0
+    file_util.mkdir_for_file(outfile)
     dirname, basename = os.path.split(outfile)
     with tempfile.TemporaryDirectory(prefix=const.PREFIX_TMP_DIR, dir=const.TMP_DIR) as tmp_dirname:
         tmp_clipped_file_list = []
@@ -53,20 +57,22 @@ def do_tiling(infiles, tile_shp, outfile, with_average_fn=True, with_overwrite=F
                                          suffix=const.SUFFIX_VRTTMP, dir=const.TMP_DIR) as fp:
             tmp_vrt = fp.name
             gdal.SetConfigOption('GDAL_VRT_ENABLE_PYTHON', 'YES')
-            ds = gdal.BuildVRT(destName=tmp_vrt, srcDSOrSrcDSTab=tmp_clipped_file_list,
-                               srcNodata=noData, VRTNodata=noData)
-            ds.FlushCache()
-            # average for overlap pixels
-            if with_average_fn:
-                # this function should only be used for SR image with int16
-                vrt_util.add_pixel_fn(tmp_vrt, "average", minVal=0, maxVal=10000, dtype="Int16", nodata=noData,
-                                      with_clip=True)
+            try:
+                ds = gdal.BuildVRT(destName=tmp_vrt, srcDSOrSrcDSTab=tmp_clipped_file_list,
+                                   srcNodata=noData, VRTNodata=noData)
+                ds.FlushCache()
+                ds = None
+                # average for overlap pixels
+                if with_average_fn:
+                    dtype_name = gdal.GetDataTypeName(info.gdal_dtype) if info.gdal_dtype is not None else "Int16"
+                    vrt_util.add_pixel_fn(tmp_vrt, "average", dtype=dtype_name, nodata=noData, with_clip=False)
 
-            co = ["BIGTIFF=YES", "COMPRESS=LZW", "PREDICTOR=2", "TILED=YES"]
-            options = gdal.TranslateOptions(format="GTiff", creationOptions=co)
-            gdal.Translate(srcDS=tmp_vrt, destName=outfile, options=options, noData=noData)
-            os.chmod(outfile, 0o644)
-            gdal.SetConfigOption('GDAL_VRT_ENABLE_PYTHON', None)  # restore default config
+                co = ["BIGTIFF=YES", "COMPRESS=LZW", "PREDICTOR=2", "TILED=YES"]
+                options = gdal.TranslateOptions(format="GTiff", creationOptions=co, noData=noData)
+                gdal.Translate(srcDS=tmp_vrt, destName=outfile, options=options)
+                os.chmod(outfile, 0o644)
+            finally:
+                gdal.SetConfigOption('GDAL_VRT_ENABLE_PYTHON', None)  # restore default config
 
     return True
 
@@ -87,7 +93,7 @@ def do(base_indir, base_outdir,
             continue
         # list files by band name, containing time-series images
         # 51TYN.CF_1_Month.10m.2019.04.B02.tif
-        band_suffix = "%s.tif" % band
+        band_suffix = ".%s.tif" % band
         files = file_util.list_files(indir, band_suffix, recursive=False)
         if len(files) == 0:
             logger.warning("no files found for deg_tile (%s) by band suffix (%s) in dir (%s), skip." %

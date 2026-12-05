@@ -16,7 +16,7 @@ from osgeo import gdal
 from awards.common import const, gdal_func
 from awards.common.const import COL_TGT, RANDOM_STATE
 from awards.ml.rf.core.rf_img import RfMetMultiDirImgSpace
-from awards.util import rf_util
+from awards.util import file_util, rf_util
 
 logger = logging.getLogger(__name__)
 gdal.UseExceptions()
@@ -61,7 +61,7 @@ def _do_it(img_space: RfMetMultiDirImgSpace,
 
     df_random_pos = _sample(tile, df_input_pos, n_size, pos_pct)
     df_random_neg = _sample(tile, df_input_neg, n_size, neg_pct)
-    df = pd.concat([df_random_pos, df_random_neg], axis=0)
+    df = pd.concat([df_random_pos, df_random_neg], axis=0, ignore_index=True)
 
     retained_cols = ['idx'] + img_space.train_feats  # the 'idx' is used for calculating row/col idx, not for training
     out_df = rf_util.validate_df_fillnan_with_nodata(df, retained_cols, fill_nan_value=out_nodata)
@@ -85,29 +85,20 @@ def _do_it(img_space: RfMetMultiDirImgSpace,
     out_df.insert(7, 'year', year)
     out_df.insert(8, 'tgt_class', tgt_class)
 
-    # out_df.loc[out_df[rf.core.basic.COL_TGT] != 0, rf.core.basic.COL_TGT] = tgt_code
-    # the output sample is always binary
-    # e.g., if soybean (code = 2) is the target, the output code is coverted to 1
-    out_df.loc[out_df[COL_TGT] != tgt_code, COL_TGT] = 0  # non-target as 0
-    out_df.loc[out_df[COL_TGT] == tgt_code, COL_TGT] = 1  # target as 1
+    # the output sample is always binary: target -> 1, non-target -> 0 (safe even when tgt_code == 0)
+    out_df[COL_TGT] = (out_df[COL_TGT] == tgt_code).astype(np.uint8)
 
     logger.info("write sample tgt to out_csv: %s" % out_csv)
+    file_util.mkdir_for_file(out_csv)
     out_df.to_csv(out_csv, index=False, header=True, sep=',', float_format='%.6f')
 
     if with_tif:
-        # arr_tgt_1d = df_input[rf.core.basic.COL_TGT].astype(np.uint8).to_numpy()
-        # arr_sample_tgt = arr_tgt_1d
-        # mask = np.ones((height * width, ), dtype=bool)  # np.ones_like(a,dtype=bool)
-        # arr_final_idx = out_df.index.values
-        # mask[~arr_final_idx] = False
-        # arr_sample_tgt[mask] = 255  # non-sample pixels as 255
-
         df_input.set_index('idx', drop=False, inplace=True)
         out_df.set_index('idx', drop=False, inplace=True)
 
         df_input['sample_tgt'] = 255
         df_input.loc[out_df.index, 'sample_tgt'] = out_df[COL_TGT]
-        arr_sample_tgt = df_input['sample_tgt']
+        arr_sample_tgt = df_input['sample_tgt'].to_numpy(dtype=np.uint8)
 
         unique, counts = np.unique(arr_sample_tgt, return_counts=True)
         logger.info("arr_sample_tgt counts: %s" % (dict(zip(unique, counts))))

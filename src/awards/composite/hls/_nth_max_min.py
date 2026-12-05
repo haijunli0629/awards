@@ -9,24 +9,15 @@
 import logging
 import sys
 
-from mpi4py import MPI
-from mpi4py.util import pkl5
-
 from awards.common import const
 from awards.common.const import Satellite
-from awards.composite.core.serial import _band_basic_comp_without_qa
+from awards.composite.core.serial import _band_basic_comp
 from awards.composite.core.strategy import NthMaxComposite, NthMinComposite
 from awards.composite.hls import _basic_mpi_band_basic_comp, _basic_mpi_median_vi
 from awards.util import comp_util, file_util
 from awards.util.rs_file_util import HlsDirUtil, HlsImgUtil
 
 logger = logging.getLogger(__name__)
-
-comm = pkl5.Intracomm(MPI.COMM_WORLD)
-rank = comm.Get_rank()
-rank_size = comm.Get_size()
-ROOT = 0
-pname = MPI.Get_processor_name()
 
 
 def nth_max(nth):
@@ -80,6 +71,9 @@ def nth_max(nth):
 
         empty, granule_dirs, infiles, qa_files = \
             _basic_mpi_band_basic_comp.get_granules_files(base_indir, year, tile, band, composite)
+        if empty:
+            logger.warning(f"granule_dirs or infiles are empty, dir: {base_indir}, band: {band}, skip.")
+            continue
 
         sample_file = infiles[0]
         tile = HlsImgUtil.parse_tile(sample_file)
@@ -87,22 +81,23 @@ def nth_max(nth):
         comp_name = composite.rule.name
         basename = f"HLS.{const.HLS_C30}.T{tile}.{comp_name}.{year}"
 
-        _band_basic_comp_without_qa.process_single_band(sat=Satellite.HLS,
-                                                        year=year,
-                                                        granule_dirs=granule_dirs,
-                                                        infiles=infiles,
-                                                        in_suffix=band,
-                                                        outdir=outdir,
-                                                        out_prefix=basename,
-                                                        out_bandname=band,
-                                                        composite=composite,
-                                                        nth_of_frequencies=nth_of_frequencies,
-                                                        batch_size_in_height=batch_size_in_height,
-                                                        batch_size_in_width=batch_size_in_width,
-                                                        with_overwrite=with_overwrite,
-                                                        is_first_band=True,
-                                                        with_individual_meta=True,
-                                                        with_skip_no_files_comp=False)
+        _band_basic_comp.process_single_band(sat=Satellite.HLS,
+                                             year=year,
+                                             granule_dirs=granule_dirs,
+                                             infiles=infiles,
+                                             in_suffix=band,
+                                             outdir=outdir,
+                                             out_prefix=basename,
+                                             out_bandname=band,
+                                             composite=composite,
+                                             nth_of_frequencies=nth_of_frequencies,
+                                             batch_size_in_height=batch_size_in_height,
+                                             batch_size_in_width=batch_size_in_width,
+                                             with_overwrite=with_overwrite,
+                                             is_first_band=True,
+                                             with_individual_meta=True,
+                                             with_skip_no_files_comp=False,
+                                             qafiles=qa_files if len(qa_files) > 0 else None)
 
 
 def nth_min(nth):
@@ -156,6 +151,9 @@ def nth_min(nth):
 
         empty, granule_dirs, infiles, qa_files = \
             _basic_mpi_band_basic_comp.get_granules_files(base_indir, year, tile, band, composite)
+        if empty:
+            logger.warning(f"granule_dirs or infiles are empty, dir: {base_indir}, band: {band}, skip.")
+            continue
 
         sample_file = infiles[0]
         tile = HlsImgUtil.parse_tile(sample_file)
@@ -163,19 +161,20 @@ def nth_min(nth):
         comp_name = composite.rule.name
         basename = f"HLS.{const.HLS_C30}.T{tile}.{comp_name}.{year}"
 
-        _band_basic_comp_without_qa.process_single_band(sat=Satellite.HLS,
-                                                        year=year,
-                                                        granule_dirs=granule_dirs,
-                                                        infiles=infiles,
-                                                        in_suffix=band,
-                                                        outdir=outdir,
-                                                        out_prefix=basename,
-                                                        out_bandname=band,
-                                                        composite=composite,
-                                                        nth_of_frequencies=nth_of_frequencies,
-                                                        batch_size_in_height=batch_size_in_height,
-                                                        batch_size_in_width=batch_size_in_width,
-                                                        with_overwrite=with_overwrite,
-                                                        is_first_band=True,
-                                                        with_individual_meta=True,
-                                                        with_skip_no_files_comp=False)
+        _band_basic_comp.process_single_band(sat=Satellite.HLS,
+                                             year=year,
+                                             granule_dirs=granule_dirs,
+                                             infiles=infiles,
+                                             in_suffix=band,
+                                             outdir=outdir,
+                                             out_prefix=basename,
+                                             out_bandname=band,
+                                             composite=composite,
+                                             nth_of_frequencies=nth_of_frequencies,
+                                             batch_size_in_height=batch_size_in_height,
+                                             batch_size_in_width=batch_size_in_width,
+                                             with_overwrite=with_overwrite,
+                                             is_first_band=True,
+                                             with_individual_meta=True,
+                                             with_skip_no_files_comp=False,
+                                             qafiles=qa_files if len(qa_files) > 0 else None)

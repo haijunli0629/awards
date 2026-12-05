@@ -8,7 +8,7 @@ from datetime import datetime
 
 from awards.common import yml_logging
 from awards.s2 import csde
-from awards.util import args_util
+from awards.util import args_util, file_util
 
 yml_logging.setup_logging()
 logger = logging.getLogger(__name__)
@@ -55,6 +55,8 @@ def main():
     cloud_cover = args.cloud_cover
 
     tiles_list = args_util.determine_tiles_list(tiles_list, tiles_conf)
+    if outcsv is not None:
+        file_util.mkdir_for_file(outcsv)
     csde.query(tiles=tiles_list, start_date=start_date, end_date=end_date, 
         product_type=level, max_cloud=cloud_cover, outcsv=outcsv)
 

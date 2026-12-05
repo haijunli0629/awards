@@ -11,9 +11,7 @@
 
 import argparse
 import logging
-import os
 import sys
-import tempfile
 
 from osgeo import gdal
 
@@ -29,7 +27,7 @@ def do(infile, outfile, outformat="gtiff"):
                 '--co="BIGTIFF=YES" --co="COMPRESS=LZW" --co="PREDICTOR=2" --co="TILED=YES" '
     # Promote UInt16 to signed int32 BEFORE subtracting BOA_ADD_OFFSET (1000) to avoid uint16 wraparound
     # (>1000 -> A-1000, ==1000 -> 1 to preserve valid zero reflectance distinct from 0 NoData, <1000 -> 0)
-    cmd_type = '--type=UInt16 '
+    cmd_type = '--type=UInt16 --NoDataValue=0 --hideNoData '
     offset = int(const.BOA_ADD_OFFSET)
     expression = (
         f"numpy.where(A.astype(numpy.int32) > {offset}, "

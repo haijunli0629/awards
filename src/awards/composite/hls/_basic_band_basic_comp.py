@@ -37,7 +37,8 @@ def process_single_band(base_indir, base_outdir, year, tile, band_str,
                         batch_size_in_width,
                         with_overwrite=False,
                         is_first_band=False,
-                        with_skip_no_files_comp=False):
+                        with_skip_no_files_comp=False,
+                        with_individual_meta=True):
     empty, granule_dirs, infiles, qa_files = \
         _basic_mpi_band_basic_comp.get_granules_files(base_indir, year, tile, band_str, composite)
 
@@ -70,6 +71,7 @@ def process_single_band(base_indir, base_outdir, year, tile, band_str,
                                          with_overwrite=with_overwrite,
                                          is_first_band=is_first_band,
                                          with_skip_no_files_comp=with_skip_no_files_comp,
+                                         with_individual_meta=with_individual_meta,
                                          qafiles=qa_files)
 
 

@@ -63,7 +63,8 @@ def main():
     parser.add_argument("-vi",
                         "--vi",
                         required=False,
-                        help="vi band for composite to process overlapping pixels")
+                        default=const.HLS_STR_NNIR,
+                        help="vi band for composite to process overlapping pixels, default: Nnir")
     parser.add_argument("-s",
                         "--batch_size_in_height",
                         type=int,
@@ -115,4 +116,4 @@ if __name__ == '__main__':
 
     except Exception as e:
         logger.exception(e)
-        exit(-1)
+        comm.Abort(1)

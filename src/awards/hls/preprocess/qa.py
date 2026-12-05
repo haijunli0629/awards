@@ -134,7 +134,7 @@ def gen_qa_layer(infile, outfile, with_overwrite=False):
 
 
 def gdalinfo(infile):
-    res = func.run_cmd(f"gdalinfo {infile}", shell=True)
+    res = func.run_cmd([f"gdalinfo {infile}"], shell=True)
     logger.info(res)
 
 

@@ -28,9 +28,16 @@ pname = MPI.Get_processor_name()
 logger.info("rank: %s/%s, pname: %s" % (rank, rank_size, pname))
 
 
-def main(nth_min):
+def main(nth_min=None):
     parser = _median_vi.add_args_parser()
+    parser.add_argument('--nth',
+                        type=int,
+                        default=1,
+                        required=False,
+                        help='nth minimum value to select (1-based, default: 1)')
     args = parser.parse_args()
+    if nth_min is None:
+        nth_min = args.nth
     logger.info("Usage: %s" % (" ".join([x for x in sys.argv])))
     logger.debug("Args: %s" % vars(args))
 

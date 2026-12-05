@@ -64,9 +64,10 @@ def add_pixel_fn(filename: str, resample_name: str,
         lines = f.readlines()
         if len(lines) == 0:
             raise ValueError("no lines in file: %s" % filename)
-        lines[3] = header  # FIX ME: 3 is a hand constant
-        lines.insert(4, contents.format(resample_name,
-                                        get_resample(resample_name, minVal, maxVal, dtype, nodata, with_clip)))
+        band_idx = next((idx for idx, ln in enumerate(lines) if "<VRTRasterBand" in ln), 3)
+        lines[band_idx] = header + "\n"
+        lines.insert(band_idx + 1, contents.format(resample_name,
+                                                   get_resample(resample_name, minVal, maxVal, dtype, nodata, with_clip)) + "\n")
     with open(filename, 'w') as f:
         f.write("".join(lines))
 
@@ -77,43 +78,50 @@ def get_resample(name: str,
                  dtype=const.Int16,
                  nodata=const.Zero,
                  with_clip=False):
+    np_dtype = "uint8" if str(dtype).lower() == "byte" else str(dtype).lower()
     methods = {
         "average":
             f"""
 import numpy as np
 def average(in_ar, out_ar, xoff, yoff, xsize, ysize, raster_xsize,raster_ysize, buf_radius, gt, **kwargs):
-    div = np.zeros(in_ar[0].shape)
     nodata = {nodata}
-    for i in range(len(in_ar)):
-        div += (in_ar[i] != nodata)
-    div[div == 0] = 1   # divide by zero, set as 1
-
-    #  mask out nodata values, then do average calculation
-    valid_ar = np.ma.masked_equal(in_ar, nodata)
-    
-    dtype='{dtype.lower()}'
-    y = np.sum(valid_ar, axis = 0)
-    y = y / div
-    arr = np.array(y, dtype=dtype)
-    if {with_clip}:
-        np.clip(arr, {minVal}, {maxVal}, out = out_ar)
+    stack = np.asarray(in_ar, dtype=np.float64)
+    if nodata is not None:
+        valid_mask = stack != nodata
     else:
-        out_ar[:] = arr
+        valid_mask = np.isfinite(stack)
+    cnt = np.sum(valid_mask, axis=0)
+    summed = np.sum(np.where(valid_mask, stack, 0.0), axis=0)
+    has_valid = cnt > 0
+    avg = np.divide(summed, cnt, out=np.zeros_like(summed, dtype=np.float64), where=has_valid)
+    if {with_clip}:
+        avg = np.clip(avg, {minVal}, {maxVal})
+    fill_val = 0 if nodata is None else nodata
+    dtype = '{np_dtype}'
+    if np.issubdtype(np.dtype(dtype), np.integer):
+        avg = np.rint(avg)
+    out = np.where(has_valid, avg, fill_val).astype(dtype)
+    out_ar[:] = out
     """,
 
         "sum":
             f"""
 import numpy as np
-import numpy
 def sum(in_ar, out_ar, xoff, yoff, xsize, ysize, raster_xsize,raster_ysize, buf_radius, gt, **kwargs):
     nodata = {nodata}
-    #  mask out nodata values, then do sum calculation
-    valid_ar = np.ma.masked_equal(in_ar, nodata)
-
-    dtype='{dtype.lower()}'
-    y = np.sum(valid_ar, axis=0)
-    arr = np.array(y, dtype=dtype)
-    out_ar[:] = arr
+    stack = np.asarray(in_ar, dtype=np.float64)
+    if nodata is not None:
+        valid_mask = stack != nodata
+    else:
+        valid_mask = np.isfinite(stack)
+    has_valid = np.any(valid_mask, axis=0)
+    summed = np.sum(np.where(valid_mask, stack, 0.0), axis=0)
+    fill_val = 0 if nodata is None else nodata
+    dtype = '{np_dtype}'
+    if np.issubdtype(np.dtype(dtype), np.integer):
+        summed = np.rint(summed)
+    out = np.where(has_valid, summed, fill_val).astype(dtype)
+    out_ar[:] = out
             """
     }
     """retrieves code for resampling method

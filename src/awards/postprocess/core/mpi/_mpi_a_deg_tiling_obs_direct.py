@@ -57,25 +57,25 @@ def get_band_files(sat: Satellite, base_indir, base_outdir, deg_tile: str, utm_t
 
     is_skip = False
     band_files = []
+    if not utm_tiles:
+        logger.warning(f"no utm_tiles provided for deg_tile: {deg_tile}, skip.")
+        return True, band_files, None
+
+    res_part = rule.split('.')[1] if (isinstance(rule, str) and '.' in rule) else "10m"
 
     # ---------- check if out_deg_file all exist
     tile = utm_tiles[0]
     subpath = comp_img_util.build_path(sensor="", year="", tile=tile)
-    # s2: ~/data/sentinel-2/chn/2019.med.nir.comp.fill.geo.deg/part-01/N31E104/1m.10m
-    # S2: 30NXM.CF_10_Day.10m.2023.01.AllObs.tif
-    # HLS: ~/data/HLS.out/C30/2021/22/K/F/V/CF_1_Week/HLS.C30.T22KFV.CF_1_Week.2021.16.Red.tif
     indir = f"{base_indir}/{subpath}/{rule}"
-    # 51TYN.CF_1_Month.10m.2019.04.B02.tif
     if sat == Satellite.HLS:
         base_with_nth = f"{base_prefix}.T{tile}.{comp_rule}.{year}.{nth:02d}"
     else:
-        base_with_nth = f"{base_prefix}.{tile}.{comp_rule}.10m.{year}.{nth:02d}"
+        base_with_nth = f"{base_prefix}.{tile}.{comp_rule}.{res_part}.{year}.{nth:02d}"
     band_file = f"{indir}/{base_with_nth}.{band}.tif"
 
     filename = file_util.get_filename_in_path(band_file)
     suffix, interval_str, meta_suffix = comp_img_util.parse_comp_interval_suffix(filename)
     basename = f"{base_prefix}.{deg_tile}"
-    # outfile, meta_idx, meta_doy, meta_granule = CompImgUtil._gen_related_filepaths(outdir, basename, suffix)
     outfile, _, _, _ = CompImgUtil._gen_related_filepaths(outdir, basename, suffix)
     if not with_overwrite and file_util.exists(outfile):
         logger.warning(f"all meta file found, skip this comp_suffix: {meta_suffix}, outfile: {outfile}")
@@ -84,17 +84,19 @@ def get_band_files(sat: Satellite, base_indir, base_outdir, deg_tile: str, utm_t
 
     for tile in utm_tiles:
         subpath = comp_img_util.build_path(sensor="", year="", tile=tile)
-        # s2: ~/data/sentinel-2/chn/2019.med.nir.comp.fill.geo.deg/part-01/N31E104/1m.10m
-        # HLS: ~/data/HLS.out/C30/2021/22/K/F/V/CF_1_Week/HLS.C30.T22KFV.CF_1_Week.2021.16.Red.tif
         indir = f"{base_indir}/{subpath}/{rule}"
-        # 51TYN.CF_1_Month.10m.2019.04.B02.tif
-        # base_with_nth = f"{base_prefix}.T{tile}.{comp_rule}.{year}.{nth:02d}"
         if sat == Satellite.HLS:
             base_with_nth = f"{base_prefix}.T{tile}.{comp_rule}.{year}.{nth:02d}"
         else:
-            base_with_nth = f"{base_prefix}.{tile}.{comp_rule}.10m.{year}.{nth:02d}"
+            base_with_nth = f"{base_prefix}.{tile}.{comp_rule}.{res_part}.{year}.{nth:02d}"
         band_file = f"{indir}/{base_with_nth}.{band}.tif"
-        band_files.append(band_file)  # current band
+        if file_util.exists(band_file):
+            band_files.append(band_file)
+        else:
+            logger.warning(f"band_file not found, skip: {band_file}")
+    if len(band_files) == 0:
+        logger.warning(f"no existing band_files found for deg_tile ({deg_tile}), band ({band}), nth ({nth}), skip.")
+        is_skip = True
     return is_skip, band_files, outfile
 
 
@@ -105,7 +107,7 @@ def do(sat: Satellite, base_indir, base_outdir, deg_tile: str, deg_tile_shp, utm
     comp_range = range(1, comp_cnt + 1)
     if nth_of_frequencies is not None:
         for num in nth_of_frequencies:
-            if num > comp_cnt:
+            if num <= 0 or num > comp_cnt:
                 raise ValueError("the number [%s] in nth_of_frequencies [%s] should be less than composite_cnt [%s] "
                                  "and greater than 0 when using composite rule [%s]" %
                                  (num, nth_of_frequencies, comp_cnt, composite.rule))
@@ -132,12 +134,8 @@ def do(sat: Satellite, base_indir, base_outdir, deg_tile: str, deg_tile_shp, utm
 
             if is_skip:
                 continue
-            try:
-                _do_tiling(sat, band, band_files, deg_tile_shp, outfile, composite, resolution,
-                           batch_size_in_height, batch_size_in_width, with_overwrite)
-            except Exception as e:
-                logger.error(f"deg tiling for composite interval {counter}/{comp_cnt}, nth: {i}, band: {band}")
-                logger.exception(e)  # continue
+            _do_tiling(sat, band, band_files, deg_tile_shp, outfile, composite, resolution,
+                       batch_size_in_height, batch_size_in_width, with_overwrite)
 
 
 def _do_tiling(sat: Satellite, band, band_files, tile_shp, outfile, composite: Composite, resolution,
@@ -304,6 +302,8 @@ def do_parallel(sat, year, csv_file, base_indir, base_outdir, comp_rule, deg_til
 
     file_util.mkdir(base_outdir)
     
+    if nodata is None:
+        nodata = [const.UInt8_NoData]
     composite = NthMaxComposite(comp_freq, invalid_data=nodata, nth=1)  # use max value for all/valid observations count
     do(sat, base_indir, base_outdir, deg_tile, deg_tile_shp, utm_tiles, band_list, year,
        composite, comp_rule, resolution, with_overwrite, batch_size_in_height, batch_size_in_width, nth_of_frequencies)

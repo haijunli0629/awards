@@ -14,10 +14,12 @@ from datetime import datetime
 from mpi4py import MPI
 from mpi4py.util import pkl5
 
+from awards.common import yml_logging
 from awards.ml.rf import mpi_predict
 from awards.ml.rf.core.rf_img import RfMetMultiDirImgSpace
 from awards.util import args_util, rf_util
 
+yml_logging.setup_logging()
 logger = logging.getLogger(__name__)
 
 # comm = MPI.COMM_WORLD
@@ -151,4 +153,4 @@ if __name__ == '__main__':
         logger.info("done, running_time: %s" % (datetime.now() - begin_time))
     except Exception as e:
         logger.exception(e)
-        exit(-1)
+        comm.Abort(1)

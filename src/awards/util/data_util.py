@@ -27,13 +27,20 @@ def gen_random(min_val=-0.05, max_val=0.05, abs_threshold=0.01):
 
 
 def get_arr_nmax_nmin(df: pd.DataFrame, nth=2):
-    # sort to get the 2nd max
-    arr_vals = df.to_numpy()
-    arr_smax = -np.sort(-arr_vals)[:, nth - 1]  # nth = 2, means smax, the column index will be nth - 1 =1
+    # sort to get the nth max / nth min
+    arr_vals = df.to_numpy(dtype=np.float64) if hasattr(df, "to_numpy") else np.asarray(df, dtype=np.float64)
+    n_rows, n_cols = arr_vals.shape
+    if n_cols < nth:
+        nan_vals = np.full((n_rows,), np.nan, dtype=np.float64)
+        bad_idx = np.full((n_rows,), -1, dtype=np.int64)
+        return nan_vals, nan_vals.copy(), bad_idx, bad_idx.copy()
+    arr_smax = -np.sort(-arr_vals, axis=1)[:, nth - 1]  # nth = 2, means smax, the column index will be nth - 1 = 1
     arr_smax_idx = np.argsort(-arr_vals, axis=1)[:, nth - 1]  # smax idx
+    arr_smax_idx = np.where(np.isnan(arr_smax), -1, arr_smax_idx)
 
-    arr_smin = np.sort(arr_vals)[:, nth - 1]  # smin
+    arr_smin = np.sort(arr_vals, axis=1)[:, nth - 1]  # smin
     arr_smin_idx = np.argsort(arr_vals, axis=1)[:, nth - 1]  # smin idx
+    arr_smin_idx = np.where(np.isnan(arr_smin), -1, arr_smin_idx)
     return arr_smax, arr_smin, arr_smax_idx, arr_smin_idx
 
 
@@ -84,6 +91,8 @@ def merge_csv_and_write(csv_list, outfile, chunk_size=CHUNK_SIZE, cols=None, wit
     if not with_overwrite and file_util.exists(outfile):
         logger.warning(f"outfile exist, out_csv: {outfile}")
         return
+    if with_overwrite and file_util.exists(outfile):
+        file_util.rmdir(outfile)
 
     file_util.mkdir_for_file(outfile)
     for a_csv in csv_list:

@@ -10,8 +10,6 @@
 
 import logging
 
-from mpi4py import MPI
-from mpi4py.util import pkl5
 from osgeo import gdal
 
 from awards.common import const
@@ -23,11 +21,6 @@ from awards.util.rs_file_util import HlsDirUtil, HlsImgUtil
 
 logger = logging.getLogger(__name__)
 gdal.UseExceptions()
-
-comm = pkl5.Intracomm(MPI.COMM_WORLD)
-rank = comm.Get_rank()
-rank_size = comm.Get_size()
-ROOT = 0
 
 """
 this is the second composite according to existing meta idx image during a composite time window

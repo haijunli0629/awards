@@ -14,6 +14,7 @@ from datetime import datetime
 from typing import List
 
 import numpy as np
+from osgeo import gdal
 
 from awards.common import const
 from awards.common.const import Satellite
@@ -31,7 +32,12 @@ def metrics_in_batch(img_space: ImgSpace, batch_idx_in_rank, batch_size_in_heigh
     info = img_space.info
     width = info.width
     height = info.height
-    nodata = info.nodata
+    if info.nodata is not None:
+        nodata = [int(info.nodata)]
+    elif invalid_data is not None:
+        nodata = list(invalid_data)
+    else:
+        nodata = [const.HLS_NO_DATA]
 
     i = 0
     cnt = len(batch_idx_in_rank)
@@ -50,20 +56,15 @@ def metrics_in_batch(img_space: ImgSpace, batch_idx_in_rank, batch_size_in_heigh
         # input
         df_input = img_space.read_as_df(xoff=xoff, yoff=yoff, xsize=xsize, ysize=ysize, with_invalid=with_invalid)
         ini_rows = len(df_input)
+        arr_input_idx = df_input.index  # keep full (ysize * xsize) grid so 3D reshape in calc_met_band matches
 
-        df_input = _mpi_band.validate_df_input(df_input, invalid_data)  # remove rows with all Nan
-        arr_input_idx = df_input.index  # initial index
-
-        tmp_df_stat = metrics.calc_met_band(df=df_input, invalid_data=nodata)
-
-        a = tmp_df_stat.head(1000)
-        a2 = tmp_df_stat[tmp_df_stat <= 0].head(1000)
+        tmp_df_stat = metrics.calc_met_band(df=df_input, invalid_data=nodata, height=ysize, width=xsize)
 
         for col in tmp_df_stat:
             tmp_comp_val = tmp_df_stat[col].to_numpy()
             # restore composite values
             restored_comp_val = rf_util.restore_pred(ini_rows, tmp_comp_val, arr_input_idx,
-                                                     nodata=const.Int16_NoData, dtype=info.dtype)
+                                                     nodata=const.Int16_NoData, dtype=np.int16)
 
             tmp_comp_val_2d = np.reshape(restored_comp_val, (ysize, xsize))
             if col in dict_val_tup_list.keys():
@@ -108,7 +109,7 @@ def _core_do(img_space: ImgSpace, outdir, out_basename=None, batch_size_in_heigh
             logger.warning(f"outfile exits and skip: {outfile}")
         else:
             mpi_util.write_tup_list_to_tif(val_tup_list, outfile, height=info.height, width=info.width,
-                                           geos=info.geos, proj=info.proj, gdal_dtype=info.gdal_dtype,
+                                           geos=info.geos, proj=info.proj, gdal_dtype=gdal.GDT_Int16,
                                            nodata=const.Int16_NoData)
 
 
@@ -139,6 +140,9 @@ def process_single_band(sat: Satellite, indir, deg_tile, band_name, composite: C
             continue
         bandfiles.append(cur_bandfiles)
     all_bandfiles = list(itertools.chain.from_iterable(bandfiles))
+    if len(all_bandfiles) == 0:
+        logger.warning(f"no band files found for band {band_name} in {indir} ({deg_tile}), skip.")
+        return
     img_space = ImgSpace(sat, all_bandfiles)
     tile_outdir = f"{outdir}/{deg_tile}/{comp_freq.name}"
     _core_do(img_space, tile_outdir, basename, batch_size_in_height, batch_size_in_width, composite.invalid_data,
@@ -147,11 +151,17 @@ def process_single_band(sat: Satellite, indir, deg_tile, band_name, composite: C
 
 def do(indir, deg_tile, band_list, nodata, frequency, outdir, start_year_nth, end_year_nth,
        batch_size_in_height, batch_size_in_width, with_overwrite=False):
-    comp_freq = FREQUENCY_DICT[frequency]
+    comp_freq = FREQUENCY_DICT.get(frequency)
     if comp_freq is None:
-        raise ValueError("unsupported frequency: %s \n %s" % frequency, const.COMPOSITE_FREQUENCY_USAGE)
+        raise ValueError("unsupported frequency: %s \n %s" % (frequency, const.COMPOSITE_FREQUENCY_USAGE))
 
-    composite = Composite(comp_freq, invalid_data=[nodata])
+    if isinstance(nodata, (list, tuple)):
+        invalid_data = [int(v) for v in nodata]
+    elif nodata is not None:
+        invalid_data = [int(nodata)]
+    else:
+        invalid_data = [const.HLS_NO_DATA]
+    composite = Composite(comp_freq, invalid_data=invalid_data)
 
     start_year = int(start_year_nth.split(".")[0])
     start_nth = int(start_year_nth.split(".")[1])

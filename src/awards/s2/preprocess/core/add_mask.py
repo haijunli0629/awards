@@ -58,25 +58,34 @@ def do(jp2_indir, resolution, outfile):
     arr_swir2 = gdal_func.readFile2Arr1d(jp2_img_space.swir2, 1)
 
     df = pd.DataFrame()
-    df['blue'] = arr_blue.astype(np.int16)
-    df['green'] = arr_green.astype(np.int16)
-    df['red'] = arr_red.astype(np.int16)
-    df['nir'] = arr_nir.astype(np.int16)
-    df['swir1'] = arr_swir1.astype(np.int16)
-    df['swir2'] = arr_swir2.astype(np.int16)
+    df['blue'] = arr_blue.astype(np.float64)
+    df['green'] = arr_green.astype(np.float64)
+    df['red'] = arr_red.astype(np.float64)
+    df['nir'] = arr_nir.astype(np.float64)
+    df['swir1'] = arr_swir1.astype(np.float64)
+    df['swir2'] = arr_swir2.astype(np.float64)
     df['cloud'] = np.zeros((len(arr_blue, ),), dtype=np.uint8)
     # calculate whiteness
-    arr_mean_vis = (df['blue'] + df['green'] + df['red']) / 3
+    arr_mean_vis = (df['blue'] + df['green'] + df['red']) / 3.0
     df['mean_vis'] = arr_mean_vis
-    df['whiteness'] = np.abs((df['blue'] - arr_mean_vis) * 1.0 / arr_mean_vis) \
-                      + np.abs((df['green'] - arr_mean_vis) * 1.0 / arr_mean_vis) \
-                      + np.abs((df['red'] - arr_mean_vis) * 1.0 / arr_mean_vis)
+    valid_vis = arr_mean_vis != 0
+    df['whiteness'] = np.where(
+        valid_vis,
+        np.divide(np.abs(df['blue'] - arr_mean_vis), arr_mean_vis, out=np.full_like(arr_mean_vis, np.nan), where=valid_vis)
+        + np.divide(np.abs(df['green'] - arr_mean_vis), arr_mean_vis, out=np.full_like(arr_mean_vis, np.nan), where=valid_vis)
+        + np.divide(np.abs(df['red'] - arr_mean_vis), arr_mean_vis, out=np.full_like(arr_mean_vis, np.nan), where=valid_vis),
+        np.nan,
+    )
     # calculate ratio of nir/swir1
-    df['nir_swir_ratio'] = df['nir'] * 1.0 / df['swir1']
+    valid_swir1 = df['swir1'] != 0
+    df['nir_swir_ratio'] = np.divide(df['nir'], df['swir1'], out=np.full_like(arr_mean_vis, np.nan), where=valid_swir1)
     # test for cloud
     df_cld = df[(df['whiteness'] < const.LIMIT_WHITENESS) & (df['nir_swir_ratio'] > const.LIMIT_NIR_SWIR_RATIO)]
     # assign as cloud
     df.loc[df_cld.index, 'cloud'] = 1
+    # preserve nodata where optical inputs are all zero
+    nodata_mask = (df['blue'] == 0) & (df['green'] == 0) & (df['red'] == 0)
+    df.loc[nodata_mask, 'cloud'] = 255
     # write tif
     ds = gdal.Open(jp2_img_space.blue)
     geos = ds.GetGeoTransform()

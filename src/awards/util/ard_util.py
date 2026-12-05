@@ -36,7 +36,9 @@ def get_neighbors(tile, k=1):
 
 
 def get_tile_coor(tile):
-    lon, lon_direct, lat, lat_direct = parse_tile(tile)
+    lon_str, lon_direct, lat_str, lat_direct = parse_tile(tile)
+    lon = int(lon_str)
+    lat = int(lat_str)
     center_x = 0
     center_y = 0
     if lon_direct == "W":
@@ -53,8 +55,8 @@ def get_tile_coor(tile):
     uly = center_y + 0.5 + TILE_BUFFER * PIXCEL_SIZE
     lrx = center_x + 0.5 + TILE_BUFFER * PIXCEL_SIZE
     lry = center_y - 0.5 - TILE_BUFFER * PIXCEL_SIZE
-    lat_name = f"{lat}{lat_direct}"
-    lon_name = f"{lon}{lon_direct}"
+    lat_name = f"{lat_str}{lat_direct}"
+    lon_name = f"{lon_str}{lon_direct}"
     return ulx, uly, lrx, lry, lat_name, lon_name
 
 
@@ -70,9 +72,10 @@ def get_16d_ints(year):
 
 
 def cal_year_id_day_from_intv(intv):
-    year = 1980 + int(intv / 23 - 0.01)
-    id = intv - 23 * int(intv / 23 - 0.01)
-    day = id * 16 -15
+    year_offset = (intv - 1) // 23
+    year = 1980 + year_offset
+    id = intv - 23 * year_offset
+    day = id * 16 - 15
     return year, id, day
 
 
@@ -84,12 +87,6 @@ def get_start_end_intvs(start_year_nth, end_year_nth):
     start_intv = cal_16d_intv(start_year, start_nth)
     end_intv = cal_16d_intv(end_year, end_nth)
     return start_intv, end_intv
-
-
-def build_path(tile):
-    # 103W_31N
-    lon, lon_direct, lat, lat_direct = parse_tile(tile)
-    return f"{lat}{lat_direct}/{tile}"
 
 
 def parse_tile_ctr_coordinates(tile):
@@ -119,23 +116,6 @@ def parse_tile_ctr_coordinates(tile):
     center_lon = lon + 0.5
 
     return center_lon, center_lat
-
-
-def cal_year_id_day_from_intv(intv):
-    year = 1980 + int(intv / 23 - 0.01)
-    id = intv - 23 * int(intv / 23 - 0.01)
-    day = id * 16 -15
-    return year, id, day
-
-
-def get_start_end_intvs(start_year_nth, end_year_nth):
-    start_year = int(start_year_nth.split(".")[0])
-    start_nth = int(start_year_nth.split(".")[1])
-    end_year = int(end_year_nth.split(".")[0])
-    end_nth = int(end_year_nth.split(".")[1])
-    start_intv = cal_16d_intv(start_year, start_nth)
-    end_intv = cal_16d_intv(end_year, end_nth)
-    return start_intv, end_intv
 
 
 def parse_tile(tile):

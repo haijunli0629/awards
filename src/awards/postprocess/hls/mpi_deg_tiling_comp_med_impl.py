@@ -105,7 +105,7 @@ def main():
     if file_util.exists(direct_outdir):
         files = file_util.list_files(direct_outdir, suffix=".tif", recursive=False)
         total_cnt_out = len(files)  # number of batches
-        if not with_overwrite and total_cnt_out == out_count_of_files:
+        if not with_overwrite and out_count_of_files != 0 and total_cnt_out == out_count_of_files:
             logger.warning(f"not overwrite and total_cnt_out == out_count_of_files ({total_cnt_out}), "
                            f"all should have done, exit.")
             return
@@ -127,4 +127,4 @@ if __name__ == '__main__':
 
     except Exception as e:
         logger.exception(e)
-        exit(-1)
+        comm.Abort(1)

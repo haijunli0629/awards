@@ -115,12 +115,16 @@ def do(in_csv, model_name, outdir, conf, random_state, model_param: RFModelParam
 
     logger.info("probability threshold analysis for test dataset:")
     from sklearn.metrics import f1_score, precision_score, recall_score
-    proba = rfc.predict_proba(x_test)[:, 1]
+    classes = list(rfc.classes_)
+    if 1 in classes:
+        proba = rfc.predict_proba(x_test)[:, classes.index(1)]
+    else:
+        proba = np.zeros(len(x_test), dtype=float)
     for t in [0.25, 0.30, 0.35, 0.40, 0.45, 0.50]:
         pred = (proba >= t).astype(int)
         p = precision_score(y_test, pred, zero_division=0)
-        r = recall_score(y_test, pred)
-        f1 = f1_score(y_test, pred)
+        r = recall_score(y_test, pred, zero_division=0)
+        f1 = f1_score(y_test, pred, zero_division=0)
         logger.info(f"Probability: {t:.2f}  Precision={p:.3f}  Recall={r:.3f}  F1={f1:.3f}")
 
     end_time = datetime.now()
@@ -203,7 +207,8 @@ def do(in_csv, model_name, outdir, conf, random_state, model_param: RFModelParam
     # Find number of features for cumulative importance of percent
     # Add 1 because Python is zero-indexed
     per = 0.95
-    n_imp = np.where(cumulative_importances >= per)[0][0] + 1
+    above = np.where(cumulative_importances >= per)[0]
+    n_imp = int(above[0]) + 1 if len(above) > 0 else len(feature_importances)
     logger.info('number of features for cumulative importance percentage of %s: %s/%s' %
                 (per, n_imp, len(feature_importances)))
     sorted_features_imp = sorted_features[:n_imp]

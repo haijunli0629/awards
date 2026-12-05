@@ -35,8 +35,8 @@ def merge_cld_class(infile, outfile, with_overwrite=False):
     logger.debug("merge_cld_class, infile: %s, outfile: %s" % (infile, outfile))
     func.mkdir_for_file(outfile)
 
-    other_args = ' --type=Byte'
-    expression = 'numpy.isin(A, {0}) * 1 + numpy.logical_not(numpy.isin(A, {0})) * 0'.format(CLOUD_IDS)
+    other_args = ' --type=Byte --NoDataValue=255 --hideNoData'
+    expression = 'numpy.where(A == 0, 255, numpy.where(numpy.isin(A, {0}), 1, 0))'.format(CLOUD_IDS)
     cmd_args = ' -A %s --A_band=1 --outfile=%s --calc="%s"' % (infile, outfile, expression)
     cmd = [BASIC_CMD_WITHOUT_TYPE + other_args + cmd_args]
     func.run_cmd(cmd, shell=True)

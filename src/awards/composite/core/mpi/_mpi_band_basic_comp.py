@@ -51,133 +51,6 @@ def list_all_candidate_granules(sat: Satellite, year, granule_dirs, composite: C
     return res
 
 
-def process_single_band(sat: Satellite, year, granule_dirs, infiles,
-                        in_suffix,
-                        outdir, out_prefix, out_bandname,
-                        composite: Composite,
-                        nth_of_frequencies,
-                        batch_size_in_height,
-                        batch_size_in_width,
-                        with_overwrite=False,
-                        is_first_band=False,
-                        with_skip_no_files_comp=False,
-                        with_individual_meta=True):
-    # T51TYN_20190506T022551_B01_60m.tif
-    if len(infiles) == 0:
-        raise ValueError(f"no input files, infiles: {infiles}")
-
-    img_util = ImgUtil(sat)
-    dir_util = DirUtil(sat)
-    comp_freq = composite.freq
-    comp_cnt = composite.rule.cnt
-    comp_name = composite.rule.name
-
-    comp_range = comp_util.get_composite_range(composite, nth_of_frequencies)
-    ref_file = None
-    for i in comp_range:
-        if with_individual_meta:
-            # for simple median composite, we need to record the meta list for each band
-            meta_idx_outfile = f"{outdir}/{out_prefix}.{i:02d}.{const.STR_META_IDX}-{out_bandname}.tif"
-            meta_doy_outfile = f"{outdir}/{out_prefix}.{i:02d}.{const.STR_META_DOY}-{out_bandname}.tif"
-            meta_granule_outfile = f"{outdir}/{out_prefix}.{i:02d}.{const.STR_META_GRANULE_LIST}-{out_bandname}.csv"
-        else:
-            meta_idx_outfile = "%s/%s.%02d.%s.tif" % (outdir, out_prefix, i, const.STR_META_IDX)
-            meta_doy_outfile = "%s/%s.%02d.%s.tif" % (outdir, out_prefix, i, const.STR_META_DOY)
-            meta_granule_outfile = "%s/%s.%02d.%s.csv" % (outdir, out_prefix, i, const.STR_META_GRANULE_LIST)
-        comp_outfile = "%s/%s.%02d.%s.tif" % (outdir, out_prefix, i, out_bandname)
-        if not with_overwrite and file_util.exists(comp_outfile) \
-                and file_util.exists(meta_idx_outfile) \
-                and file_util.exists(meta_doy_outfile) \
-                and file_util.exists(meta_granule_outfile):
-            logger.warning(f"already processed, meta_idx_outfile: {meta_idx_outfile}, skip.")
-            continue
-
-        cur_granules = dir_util.list_by_comp_freq(granule_dirs, comp_freq, year, i)
-        cur_files = img_util.list_by_comp_freq(infiles, comp_freq, year, i)
-
-        n_granules = len(cur_granules)
-        n_files = len(cur_files)
-        if n_granules != n_files:
-            logger.error(f"n_granules ({n_granules}) != n_files ({n_files}), out_bandname: {out_bandname}, "
-                         f"granules: {cur_granules}, some band files might be missing! ")
-            # return
-            continue  # continue to process
-
-        if n_files == 0:
-            if with_skip_no_files_comp:
-                # no files found in specific month for some tiles due to the cloud coverage of 80%
-                logger.warning("no files matched by %s (%s), %s/%s, skip." % (comp_name, in_suffix, i, comp_cnt))
-            else:
-                if rank == ROOT:
-                    if is_first_band:
-                        # no files found in specific month for some tiles due to the cloud coverage of 80%
-                        logger.warning("no files matched by %s (%s), %s/%s, create flag..." %
-                                       (comp_name, in_suffix, i, comp_cnt))
-                        flag_file = "%s/%s.%02d.%s.%s" % (outdir, out_prefix, i, out_bandname, const.FLAG_NO_SRC)
-                        if not file_util.exists(flag_file):
-                            file_util.touch(flag_file)
-
-                    # create an empty image with all pixels of NoData
-                    # find a reference file
-                    if ref_file is None:
-                        for interval in comp_range:
-                            ref_files = img_util.list_by_comp_freq(infiles, comp_freq, year, interval)
-                            if len(ref_files) > 0:
-                                ref_file = ref_files[0]
-                                break
-                    if ref_file is None:
-                        raise ValueError("ref_file is none, not a single files found")
-
-                    if is_first_band:
-                        logger.warning("write empty meta files (idx/doy/granules_csv)...")
-                        g_dtype = gdal.GDT_Int16
-                        nodata = const.Int16_NoData
-                        gdal_func.writeNoDataArr2Tif(ref_file, meta_idx_outfile, gdal_dtype=g_dtype, noData=nodata)
-                        gdal_func.writeNoDataArr2Tif(ref_file, meta_doy_outfile, gdal_dtype=g_dtype, noData=nodata)
-                        with open(meta_granule_outfile, 'w') as file:
-                            file.write("idx,granule_id,doy")
-                            file.write('\n')
-                        logger.warning(f"write empty comp_outfile: {comp_outfile}")
-                        gdal_func.writeNoDataArr2Tif(ref_file, comp_outfile)
-            continue
-
-        if rank == ROOT:
-            logger.info("files matched by %s (%s), %s/%s: %s, meta_idx_outfile: %s, comp_outfile: %s" %
-                        (comp_name, in_suffix, i, comp_cnt, n_files, meta_idx_outfile, comp_outfile))
-
-        idx_doy_dict = {}
-        img_space = None
-        meta_granules = None
-
-        if rank == ROOT:
-            logger.debug("root-op, ini ImgSpace, read_granules_list...")
-            img_space = ImgSpace(sat, cur_files)
-            meta_granules = img_space.read_granules_list()
-            for meta in meta_granules:
-                idx_doy_dict[meta.idx] = meta.doy
-
-        img_space = comm.bcast(img_space, root=ROOT)
-        idx_doy_dict = comm.bcast(idx_doy_dict, root=ROOT)
-        meta_granules = comm.bcast(meta_granules, root=ROOT)
-
-        if rank == ROOT:
-            if not with_overwrite and file_util.exists(meta_granule_outfile):
-                logger.warning(f"meta_granule_outfile exits and skip: {meta_granule_outfile}")
-            else:
-                logger.info("write meta to file: %s" % meta_granule_outfile)
-                file_util.mkdir_for_file(meta_granule_outfile)
-                with open(meta_granule_outfile, 'w') as file:
-                    file.write("idx,granule_id,doy")
-                    file.write('\n')
-                    for meta in meta_granules:
-                        file.write(repr(meta))
-                        file.write('\n')
-
-        _core_do(img_space, meta_idx_outfile, meta_doy_outfile, comp_outfile,
-                 batch_size_in_height, batch_size_in_width,
-                 composite, idx_doy_dict, with_overwrite=with_overwrite)
-
-
 def validate_comp_single_band(sat: Satellite, year, granule_dirs, infiles,
                         in_suffix,
                         outdir, out_prefix, out_bandname,
@@ -189,67 +62,36 @@ def validate_comp_single_band(sat: Satellite, year, granule_dirs, infiles,
                         is_first_band=False,
                         with_skip_no_files_comp=False,
                         with_individual_meta=True):
-    # T51TYN_20190506T022551_B01_60m.tif
     if len(infiles) == 0:
         raise ValueError(f"no input files, infiles: {infiles}")
 
-    img_util = ImgUtil(sat)
-    dir_util = DirUtil(sat)
-    comp_freq = composite.freq
-    comp_cnt = composite.rule.cnt
-    comp_name = composite.rule.name
-
-    comp_range = comp_util.get_composite_range(composite, nth_of_frequencies)
-    ref_file = None
-    for i in comp_range:
-        if with_individual_meta:
-            # for simple median composite, we need to record the meta list for each band
-            meta_idx_outfile = f"{outdir}/{out_prefix}.{i:02d}.{const.STR_META_IDX}-{out_bandname}.tif"
-            meta_doy_outfile = f"{outdir}/{out_prefix}.{i:02d}.{const.STR_META_DOY}-{out_bandname}.tif"
-            meta_granule_outfile = f"{outdir}/{out_prefix}.{i:02d}.{const.STR_META_GRANULE_LIST}-{out_bandname}.csv"
-        else:
-            meta_idx_outfile = "%s/%s.%02d.%s.tif" % (outdir, out_prefix, i, const.STR_META_IDX)
-            meta_doy_outfile = "%s/%s.%02d.%s.tif" % (outdir, out_prefix, i, const.STR_META_DOY)
-            meta_granule_outfile = "%s/%s.%02d.%s.csv" % (outdir, out_prefix, i, const.STR_META_GRANULE_LIST)
-        comp_outfile = "%s/%s.%02d.%s.tif" % (outdir, out_prefix, i, out_bandname)
-        if not with_overwrite and file_util.exists(comp_outfile) \
-                and file_util.exists(meta_idx_outfile) \
-                and file_util.exists(meta_doy_outfile) \
-                and file_util.exists(meta_granule_outfile):
-            logger.warning(f"already processed, meta_idx_outfile: {meta_idx_outfile}, skip.")
-            continue
-
-        cur_granules = dir_util.list_by_comp_freq(granule_dirs, comp_freq, year, i)
-
-
     invalid = False
-    comp_range = comp_util.get_composite_range(composite, nth_of_frequencies)
-    for i in comp_range:
-        if with_individual_meta:
-            # for simple median composite, we need to record the meta list for each band
-            meta_idx_outfile = f"{outdir}/{out_prefix}.{i:02d}.{const.STR_META_IDX}-{out_bandname}.tif"
-            meta_doy_outfile = f"{outdir}/{out_prefix}.{i:02d}.{const.STR_META_DOY}-{out_bandname}.tif"
-            # meta_granule_outfile = f"{outdir}/{out_prefix}.{i:02d}.{const.STR_META_GRANULE_LIST}-{out_bandname}.csv"
-        else:
-            meta_idx_outfile = "%s/%s.%02d.%s.tif" % (outdir, out_prefix, i, const.STR_META_IDX)
-            meta_doy_outfile = "%s/%s.%02d.%s.tif" % (outdir, out_prefix, i, const.STR_META_DOY)
-            # meta_granule_outfile = "%s/%s.%02d.%s.csv" % (outdir, out_prefix, i, const.STR_META_GRANULE_LIST)
-        comp_outfile = "%s/%s.%02d.%s.tif" % (outdir, out_prefix, i, out_bandname)
+    if rank == ROOT:
+        comp_range = comp_util.get_composite_range(composite, nth_of_frequencies)
+        for i in comp_range:
+            if with_individual_meta:
+                meta_idx_outfile = f"{outdir}/{out_prefix}.{i:02d}.{const.STR_META_IDX}-{out_bandname}.tif"
+                meta_doy_outfile = f"{outdir}/{out_prefix}.{i:02d}.{const.STR_META_DOY}-{out_bandname}.tif"
+            else:
+                meta_idx_outfile = "%s/%s.%02d.%s.tif" % (outdir, out_prefix, i, const.STR_META_IDX)
+                meta_doy_outfile = "%s/%s.%02d.%s.tif" % (outdir, out_prefix, i, const.STR_META_DOY)
+            comp_outfile = "%s/%s.%02d.%s.tif" % (outdir, out_prefix, i, out_bandname)
 
-        if not validate_tiff.do(meta_idx_outfile):
-            logger.error(f"invalid file found and removed: {meta_idx_outfile}")
-            file_util.rmdir(meta_idx_outfile)
-            invalid = True
+            if not validate_tiff.do(meta_idx_outfile):
+                logger.error(f"invalid file found and removed: {meta_idx_outfile}")
+                file_util.rmdir(meta_idx_outfile)
+                invalid = True
 
-        if not validate_tiff.do(meta_doy_outfile):
-            logger.error(f"invalid file found and removed: {meta_doy_outfile}")
-            file_util.rmdir(meta_doy_outfile)
-            invalid = True
+            if not validate_tiff.do(meta_doy_outfile):
+                logger.error(f"invalid file found and removed: {meta_doy_outfile}")
+                file_util.rmdir(meta_doy_outfile)
+                invalid = True
 
-        if not validate_tiff.do(comp_outfile):
-            logger.error(f"invalid file found and removed: {comp_outfile}")
-            file_util.rmdir(comp_outfile)
-            invalid = True
+            if not validate_tiff.do(comp_outfile):
+                logger.error(f"invalid file found and removed: {comp_outfile}")
+                file_util.rmdir(comp_outfile)
+                invalid = True
+    invalid = comm.bcast(invalid, root=ROOT)
     return invalid
 
 
@@ -327,20 +169,23 @@ def process_single_band(sat: Satellite, year, granule_dirs, infiles,
                             if len(ref_files) > 0:
                                 ref_file = ref_files[0]
                                 break
+                    if ref_file is None and len(infiles) > 0:
+                        ref_file = infiles[0]
                     if ref_file is None:
                         raise ValueError("ref_file is none, not a single files found")
 
-                    if is_first_band:
+                    if is_first_band or with_individual_meta:
                         logger.warning("write empty meta files (idx/doy/granules_csv)...")
                         g_dtype = gdal.GDT_Int16
                         nodata = const.Int16_NoData
                         gdal_func.writeNoDataArr2Tif(ref_file, meta_idx_outfile, gdal_dtype=g_dtype, noData=nodata)
                         gdal_func.writeNoDataArr2Tif(ref_file, meta_doy_outfile, gdal_dtype=g_dtype, noData=nodata)
+                        file_util.mkdir_for_file(meta_granule_outfile)
                         with open(meta_granule_outfile, 'w') as file:
                             file.write("idx,granule_id,doy")
                             file.write('\n')
-                        logger.warning(f"write empty comp_outfile: {comp_outfile}")
-                        gdal_func.writeNoDataArr2Tif(ref_file, comp_outfile)
+                    logger.warning(f"write empty comp_outfile: {comp_outfile}")
+                    gdal_func.writeNoDataArr2Tif(ref_file, comp_outfile)
             continue
 
         if rank == ROOT:

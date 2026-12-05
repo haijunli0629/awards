@@ -29,15 +29,22 @@ ROOT = 0
 pname = MPI.Get_processor_name()
 
 
-def main(nth_max):
+def main(nth_max=None):
     parser = core.add_args_parser()
+    parser.add_argument('--nth',
+                        type=int,
+                        default=1,
+                        required=False,
+                        help='nth maximum VI value to select (1-based, default: 1)')
     args = parser.parse_args()
+    if nth_max is None:
+        nth_max = args.nth
     logger.info("Usage: %s" % (" ".join([x for x in sys.argv])))
     logger.debug("Args: %s" % vars(args))
 
     indir = args.indir
     resolution = args.resolution
-    vi = args.vi
+    vi = args.vi_band
     band_list = args.band_list
     nodata_list = args.nodata_list
     frequency = args.frequency
@@ -50,17 +57,15 @@ def main(nth_max):
     with_invalid = args.with_invalid
     with_nbar = args.with_nbar
 
-    months = args.months
-
     file_util.mkdir(outdir)
 
-    logger.debug("indir: %s, outdir: %s, months: %s" % (indir, outdir, months))
+    logger.debug("indir: %s, outdir: %s" % (indir, outdir))
     logger.debug("resolution: %s, band_list: %s, nodata_list: %s, "
                  "batch_size_in_height: %s, batch_size_in_width: %s"
                  % (resolution, band_list, nodata_list, batch_size_in_height, batch_size_in_width))
 
     if nodata_list is None:
-        nodata_list = [0, const.Int16_NoData]
+        nodata_list = [const.Int16_NoData]
 
     band_list = args_util.determine_s2_band_list(band_list, with_nbar)
 

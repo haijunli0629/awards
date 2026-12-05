@@ -26,9 +26,10 @@ pos_pct=0.0008
 neg_pct=0.0002
 
 outdir="${data_dir}/crop_classification/train"
+mkdir -p "$outdir"
 
 # configuration file of input features for generating random pixels
-conf="../../config/${clz}.met_dem.13-30.ini"
+conf="${cur_dir}/../../config/${clz}.met_dem.13-30.ini"
 
 tgt_file="${data_dir}/crop_classification/reference/${tile}.10m.map.${clz}.tif"
 

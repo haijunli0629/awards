@@ -64,7 +64,13 @@ def process_single_band(sat: Satellite, indir, deg_tile, band_name, composite: C
     if len(in_comp_imgs) == 0:
         raise ValueError(f"no candidate files found for all intervals for band ({band_name}) in dir ({indir})")
 
-    img_space = LinearGapFillImgYearsQaSpace(sat, composite, in_comp_imgs, comp_intervals)
+    present_intvs = {c.comp_intv for c in in_comp_imgs}
+    tgt_comp_intvs = [intv for intv in comp_intervals if intv in present_intvs]
+    if len(tgt_comp_intvs) == 0:
+        logger.warning(f"no target intervals present on disk for band ({band_name}) in dir ({indir}), skip.")
+        return
+
+    img_space = LinearGapFillImgYearsQaSpace(sat, composite, in_comp_imgs, tgt_comp_intvs)
 
     # -------------- 2. read data in root rank, send to other ranks
     info = img_space.info
@@ -74,7 +80,7 @@ def process_single_band(sat: Satellite, indir, deg_tile, band_name, composite: C
         batch_size_in_width = info.width
 
     out_comp_imgs: List[CompImg] = []
-    for intv in comp_intervals:
+    for intv in tgt_comp_intvs:
         _, comp_img = _build_comp_img(outdir, deg_tile, band_name, composite, basename, intv, with_indiv_meta,
                                       ck_exist=False)
         out_comp_imgs.append(comp_img)

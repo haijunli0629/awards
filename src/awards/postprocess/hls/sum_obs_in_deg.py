@@ -14,6 +14,7 @@ from datetime import datetime
 
 import numpy as np
 import pandas as pd
+from osgeo import gdal
 
 from awards.common import const, gdal_func
 from awards.composite.core.strategy import FREQUENCY_DICT, Composite, CompositeInterval
@@ -22,7 +23,15 @@ from awards.util import args_util, comp_util, file_util, nb_util
 logger = logging.getLogger(__name__)
 
 
-def sum_band(infiles, nodata, outfile):
+def sum_band(infiles, nodata, outfile, with_overwrite=False):
+    if len(infiles) == 0:
+        raise ValueError(f"no input files provided for sum_band: {outfile}")
+    if isinstance(nodata, (list, tuple)):
+        nodata_list = list(nodata)
+    elif nodata is not None:
+        nodata_list = [nodata]
+    else:
+        nodata_list = [const.UInt8_NoData]
     df = pd.DataFrame()
     i = 0
     cnt = len(infiles)
@@ -30,19 +39,26 @@ def sum_band(infiles, nodata, outfile):
         logger.info(f"read file {i+1}/{cnt}: {f}")
         df[i] = gdal_func.readFile2Arr1d(f)
         i += 1
-    df = nb_util.replace_df(df, nodata, np.nan)
-    df['sum'] = df.sum(axis=1)
-    # df_tmp = df.head(300)
+    df = nb_util.replace_df(df, nodata_list, np.nan)
+    summed = df.sum(axis=1, min_count=1).fillna(const.UInt16_NoData).to_numpy(dtype=np.uint16)
     f = infiles[0]
-    gdal_func.writeArr2TifWithRefFile(f, outfile, df['sum'].values)
+    gdal_func.writeArr2TifWithRefFile(f, outfile, summed,
+                                      gdal_dtype=gdal.GDT_UInt16, noData=const.UInt16_NoData,
+                                      with_overwrite=with_overwrite)
 
 
 def do(indir, deg_tile, band_list, nodata, frequency, outdir, start_year_nth, end_year_nth, with_overwrite=False):
-    comp_freq = FREQUENCY_DICT[frequency]
+    comp_freq = FREQUENCY_DICT.get(frequency)
     if comp_freq is None:
-        raise ValueError("unsupported frequency: %s \n %s" % frequency, const.COMPOSITE_FREQUENCY_USAGE)
+        raise ValueError("unsupported frequency: %s \n %s" % (frequency, const.COMPOSITE_FREQUENCY_USAGE))
 
-    composite = Composite(comp_freq, invalid_data=[nodata])
+    if isinstance(nodata, (list, tuple)):
+        invalid_data = [int(v) for v in nodata]
+    elif nodata is not None:
+        invalid_data = [int(nodata)]
+    else:
+        invalid_data = [const.UInt8_NoData]
+    composite = Composite(comp_freq, invalid_data=invalid_data)
     rule = composite.freq.name
 
     start_year = int(start_year_nth.split(".")[0])
@@ -70,7 +86,7 @@ def do(indir, deg_tile, band_list, nodata, frequency, outdir, start_year_nth, en
             band_files.append(infile)
 
         logger.info(f"sum_band: {band}, outfile: {outfile}")
-        sum_band(band_files, nodata, outfile)
+        sum_band(band_files, invalid_data, outfile, with_overwrite=with_overwrite)
 
 
 def main():
@@ -126,7 +142,7 @@ def main():
         raise ValueError(f"band_str_list should be in [{const.STR_ALL_OBS}, {const.STR_VALID_OBS}], "
                          f"band_str_list: {band_str_list}")
     if nodata is None:
-        nodata = const.UInt8_NoData
+        nodata = [const.UInt8_NoData]
 
     do(indir, deg_tile, band_str_list, nodata, frequency, outdir, start_year_nth, end_year_nth, with_overwrite)
 
