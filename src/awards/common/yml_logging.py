@@ -1,5 +1,4 @@
-#!/usr/bin/env python
-# coding: utf-8
+from __future__ import annotations
 
 import logging
 import logging.config
@@ -7,8 +6,15 @@ import os
 from importlib.resources import files
 from pathlib import Path
 
-import coloredlogs
-from envyaml import EnvYAML
+try:
+    import coloredlogs
+except ImportError:
+    coloredlogs = None
+
+try:
+    from envyaml import EnvYAML
+except ImportError:
+    EnvYAML = None
 
 _LOGGING_INITIALIZED = False
 _ACTIVE_CONFIG_PATH = None
@@ -21,12 +27,12 @@ DEFAULT_LOG_DIR = "~/awards_log"
 DEFAULT_LOGGING_CFG = "config/logging.yaml"
 
 
-def _get_default_logging_config():
+def default_logging_config():
     """Return packaged default logging config."""
     return files("awards").joinpath(DEFAULT_LOGGING_CFG)
 
 
-def _reset_existing_handlers():
+def reset_existing_handlers() -> None:
     """Avoid duplicated log messages in Jupyter or repeated setup calls."""
     root = logging.getLogger()
 
@@ -41,13 +47,15 @@ def _reset_existing_handlers():
             handler.close()
 
 
-def _load_envyaml(path):
-    """Load EnvYAML and convert to plain dict."""
+def load_envyaml(path) -> dict:
+    """Load EnvYAML config and convert to a plain dict."""
+    if EnvYAML is None:
+        raise ImportError("envyaml is not installed")
     config = EnvYAML(str(path), strict=False)
     return {k: config.get(k) for k in config.keys()}
 
 
-def _expand_log_filenames(cfg, log_dir):
+def expand_log_filenames(cfg: dict, log_dir: Path) -> dict:
     """Expand $LOG_DIR in file handler paths."""
     for handler in cfg.get("handlers", {}).values():
         if isinstance(handler, dict) and "filename" in handler:
@@ -75,26 +83,23 @@ def setup_logging(
     elif os.getenv(ENV_LOGGING_CFG):
         cfg_path = Path(os.environ[ENV_LOGGING_CFG]).expanduser().resolve()
     else:
-        cfg_path = _get_default_logging_config()
+        cfg_path = default_logging_config()
 
-    # Already configured: do nothing unless force=True
     if _LOGGING_INITIALIZED and not force:
         return logging.getLogger()
 
     log_dir.mkdir(parents=True, exist_ok=True)
     os.environ[ENV_LOG_DIR] = str(log_dir)
 
-    print(f"Init logging config: {cfg_path}, log_dir: {log_dir}")
-
     if reset_handlers:
-        _reset_existing_handlers()
+        reset_existing_handlers()
 
     try:
         if not cfg_path.exists():
             raise FileNotFoundError(f"Logging config not found: {cfg_path}")
 
-        cfg = _load_envyaml(cfg_path)
-        cfg = _expand_log_filenames(cfg, log_dir)
+        cfg = load_envyaml(cfg_path)
+        cfg = expand_log_filenames(cfg, log_dir)
 
         logging.config.dictConfig(cfg)
 
@@ -102,11 +107,14 @@ def setup_logging(
         _ACTIVE_CONFIG_PATH = str(cfg_path)
         _ACTIVE_LOG_DIR = str(log_dir)
 
-    except Exception as e:
-        print(e)
-        print("Error in logging configuration. Using default configs.")
-        logging.basicConfig(level=default_level, force=True)
-        coloredlogs.install(level=default_level)
+    except Exception:
+        logging.basicConfig(
+            level=default_level,
+            format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+            force=True,
+        )
+        if coloredlogs is not None:
+            coloredlogs.install(level=default_level)
 
         _LOGGING_INITIALIZED = True
         _ACTIVE_CONFIG_PATH = None
@@ -115,7 +123,6 @@ def setup_logging(
     logging.getLogger("rasterio").setLevel(logging.WARNING)
     logging.getLogger("rasterio._env").setLevel(logging.WARNING)
     logging.getLogger("matplotlib").setLevel(logging.WARNING)
-    logging.getLogger("numba").setLevel(logging.WARNING)
 
     return logging.getLogger()
 

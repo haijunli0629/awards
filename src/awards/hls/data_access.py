@@ -134,15 +134,23 @@ def search_granules(
     start_date: str,
     end_date: str,
     count: int | None = None,
+    tiles: Iterable[str] | None = None,
 ) -> list:
-    kwargs = {
+    base_kwargs = {
         "short_name": short_name,
         "version": version,
         "temporal": (start_date, end_date),
     }
     if count is not None:
-        kwargs["count"] = count
-    return earthaccess.search_data(**kwargs)
+        base_kwargs["count"] = count
+    if tiles:
+        # Filter server-side by tile granule_name pattern instead of paginating the global catalog
+        results = []
+        for tile in sorted({normalize_tile(t) for t in tiles}):
+            kwargs = {**base_kwargs, "granule_name": f"*.{tile}.*"}
+            results.extend(earthaccess.search_data(**kwargs))
+        return results
+    return earthaccess.search_data(**base_kwargs)
 
 
 def granule_matches_any_tile(granule, tiles_norm: set[str]) -> bool:
@@ -263,7 +271,10 @@ def download_granule_table(
     """
 
     logger.info("Creating authenticated session for downloads...")
-    session = requests.Session()
+    try:
+        session = earthaccess.get_requests_https_session()
+    except Exception:
+        session = requests.Session()
     session.trust_env = True  # use environment variables for proxies, etc.
 
     df = df.copy()
@@ -293,12 +304,14 @@ def download_granule_table(
                     row_downloaded.append(str(out_path))
                     continue
 
+                tmp_path = out_path.with_suffix(out_path.suffix + ".part")
                 with session.get(url, stream=True, timeout=180) as resp:
                     resp.raise_for_status()
-                    with open(out_path, "wb") as f:
+                    with open(tmp_path, "wb") as f:
                         for chunk in resp.iter_content(chunk_size=1024 * 1024):
                             if chunk:
                                 f.write(chunk)
+                tmp_path.replace(out_path)
 
                 row_downloaded.append(str(out_path))
 
@@ -371,6 +384,7 @@ def query_download(
                 start_date=start_date,
                 end_date=end_date,
                 count=count,
+                tiles=tiles,
             )
         )
 

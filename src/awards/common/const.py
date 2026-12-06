@@ -282,8 +282,9 @@ VI_NIRv = "NIRv"
 VI_SWSW = "SWSW"  # normalized ratio of SWIR1 and SWIR2: (SWIR1-SWRI2)/(SWIR1+SWIR2)
 # for CHN mapping
 # VI_BAND_LIST = [VI_NBR, VI_NDTI, VI_NDVI, VI_NDWI, VI_NDBI, VI_NDSI, VI_EVI, VI_SAVI, VI_REP, VI_IRECI]
-# for US mapping
+# for US mapping (default VI subset when --vi_list is omitted)
 VI_BAND_LIST = [VI_NDVI, VI_NDWI, VI_EVI, VI_SAVI, VI_REP, VI_NIRv, VI_SWSW]
+ALL_VI_BAND_LIST = [VI_NBR, VI_NDTI, VI_NDVI, VI_NDWI, VI_NDBI, VI_NDSI, VI_EVI, VI_SAVI, VI_REP, VI_IRECI, VI_NIRv, VI_SWSW]
 S2_NBAR_VI_LIST = [NBAR_PREFIX + vi for vi in VI_BAND_LIST]
 
 DEM_ELEVATION = "Elevation"
