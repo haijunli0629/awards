@@ -1,71 +1,79 @@
 #!/usr/bin/env python
-# coding: utf-8
+from __future__ import annotations
 
 import argparse
 import logging
 import sys
 from datetime import datetime
+from pathlib import Path
 
 from awards.common import yml_logging
 from awards.s2 import csde
-from awards.util import args_util
 
 yml_logging.setup_logging()
 logger = logging.getLogger(__name__)
 
 
+def resolve_tiles_list(tiles_list: list[str] | None, tiles_conf: str | None) -> list[str]:
+    has_list = bool(tiles_list)
+    has_conf = tiles_conf is not None
+    if has_list and has_conf:
+        raise ValueError("Provide either --tiles_list or --tiles_conf, not both.")
+    if has_conf:
+        return [
+            line.strip()
+            for line in Path(tiles_conf).read_text(encoding="utf-8").splitlines()
+            if line.strip() and not line.strip().startswith("#")
+        ]
+    if not has_list:
+        raise ValueError("One of --tiles_list or --tiles_conf is required.")
+    return list(tiles_list)
+
+
 def main():
-    parser = argparse.ArgumentParser(description="query S2 from CDSE, save to data dir")
-    args_util.add_arg_for_tiles(parser)
-    parser.add_argument("-start",
-                        "--start_date",
-                        required=True,
-                        help="start date")
-    parser.add_argument("-end",
-                        "--end_date",
-                        required=True,
-                        help="end date")
-    parser.add_argument("-o",
-                        "--outcsv",
-                        required=False,
-                        default="./results.csv",
-                        help="output csv")
-    parser.add_argument("-l",
-                        "--level",
-                        required=False,
-                        type=int,
-                        help="product level, 1 - L1C (default), 2 - L2A")
-    parser.add_argument("-cloud",
-                        "--cloud_cover",
-                        required=False,
-                        type=float,
-                        help="cloud cover threshold, default 100.0")
+    parser = argparse.ArgumentParser(description="Query Sentinel-2 products from Copernicus CDSE.")
+    parser.add_argument("-t", "--tiles_list", nargs="*", required=False, help="MGRS tile IDs")
+    parser.add_argument("-cft", "--tiles_conf", nargs="?", required=False, help="Text file with one tile per line")
+    parser.add_argument("-start", "--start_date", required=True, help="Start date (YYYY-MM-DD)")
+    parser.add_argument("-end", "--end_date", required=True, help="End date (YYYY-MM-DD)")
+    parser.add_argument("-o", "--outcsv", required=False, default="./results.csv", help="Output CSV path")
+    parser.add_argument(
+        "-l",
+        "--level",
+        required=False,
+        default=1,
+        type=int,
+        help="Product level: 1 - L1C (default), 2 - L2A",
+    )
+    parser.add_argument(
+        "-cloud",
+        "--cloud_cover",
+        required=False,
+        type=float,
+        help="Maximum cloud cover percentage (0-100)",
+    )
 
     args = parser.parse_args()
-    logger.info("Usage: %s" % (" ".join([x for x in sys.argv])))
-    logger.debug("Args: %s" % vars(args))
-
-    tiles_list = args.tiles_list
-    tiles_conf = args.tiles_conf
-    start_date = args.start_date
-    end_date = args.end_date
-    outcsv = args.outcsv
-    level = args.level
-    cloud_cover = args.cloud_cover
-
-    tiles_list = args_util.determine_tiles_list(tiles_list, tiles_conf)
-    csde.query(tiles=tiles_list, start_date=start_date, end_date=end_date, 
-        product_type=level, max_cloud=cloud_cover, outcsv=outcsv)
+    logger.info("Usage: %s", " ".join(sys.argv))
+    tiles = resolve_tiles_list(args.tiles_list, args.tiles_conf)
+    if args.outcsv is not None:
+        Path(args.outcsv).parent.mkdir(parents=True, exist_ok=True)
+    csde.query(
+        tiles=tiles,
+        start_date=args.start_date,
+        end_date=args.end_date,
+        product_type=args.level,
+        max_cloud=args.cloud_cover,
+        outcsv=args.outcsv,
+    )
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     try:
         logger.info("starting...")
         begin_time = datetime.now()
-        
         main()
-
-        logger.info("done. running_time: %s" % (datetime.now() - begin_time))
-    except Exception as e:
-        logger.exception(e)
+        logger.info("done, running_time: %s", datetime.now() - begin_time)
+    except Exception as exc:
+        logger.exception(exc)
         sys.exit(-1)

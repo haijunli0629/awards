@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "awards"
-version = "1.0.4"
+version = "2.0.0"
 description = "Automated Workflow for Analysis Ready Data from Satellite imagery"
 authors = [
     { name = "Haijun Li", email = "haijunli@umd.edu" }
@@ -14,44 +14,42 @@ readme = "README.md"
 
 dependencies = [
     "coloredlogs",
-    "lxml",
+    "earthaccess",
+    "envyaml",
+    "joblib",
     "matplotlib",
-    "numba",
     "numpy",
     "pandas",
-    "regex",
-    "scikit-image",
+    "pyyaml",
+    "requests",
     "scikit-learn",
     "scipy",
+    "torch",
     "tqdm",
-    "envyaml",
-    "geographiclib",
-    "earthaccess",
-    "requests",
 ]
 
 [project.optional-dependencies]
 geo = [
     "fiona",
-    "rasterio",
     "geopandas",
-    "shapely",
     "pyproj",
-]
-
-hpc = [
-    "mpi4py",
+    "pystac[validation]",
+    "pystac-client",
+    "rasterio",
+    "rio-cogeo",
+    "shapely",
 ]
 
 dev = [
-    "ipykernel",
-    "ruff",
     "build",
+    "ipykernel",
+    "pytest",
+    "ruff",
     "twine",
 ]
 
 all = [
-    "awards[geo,hpc,dev]",
+    "awards[geo,dev]",
 ]
 
 [tool.setuptools.packages.find]

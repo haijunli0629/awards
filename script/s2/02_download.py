@@ -1,74 +1,84 @@
 #!/usr/bin/env python
-# coding: utf-8
+from __future__ import annotations
 
 import argparse
 import logging
 import sys
 from datetime import datetime
+from pathlib import Path
 
 from awards.common import yml_logging
 from awards.s2 import csde
-from awards.util import args_util
 
 yml_logging.setup_logging()
 logger = logging.getLogger(__name__)
 
 
+def resolve_tiles_list(tiles_list: list[str] | None, tiles_conf: str | None) -> list[str]:
+    has_list = bool(tiles_list)
+    has_conf = tiles_conf is not None
+    if has_list and has_conf:
+        raise ValueError("Provide either --tiles_list or --tiles_conf, not both.")
+    if has_conf:
+        return [
+            line.strip()
+            for line in Path(tiles_conf).read_text(encoding="utf-8").splitlines()
+            if line.strip() and not line.strip().startswith("#")
+        ]
+    if not has_list:
+        raise ValueError("One of --tiles_list or --tiles_conf is required.")
+    return list(tiles_list)
+
+
 def main():
-    parser = argparse.ArgumentParser(description="download S2 from CDSE, save to data dir")
-    args_util.add_arg_for_tiles(parser)
-    parser.add_argument("-start",
-                        "--start_date",
-                        required=True,
-                        help="start date")
-    parser.add_argument("-end",
-                        "--end_date",
-                        required=True,
-                        help="end date")
-    parser.add_argument("-o",
-                        "--outdir",
-                        required=True,
-                        help="output directory")
-    parser.add_argument("-l",
-                        "--level",
-                        required=False,
-                        type=int,
-                        help="product level, 1 - L1C (default), 2 - L2A")
-    parser.add_argument("-cloud",
-                        "--cloud_cover",
-                        required=False,
-                        type=float,
-                        help="cloud cover threshold, default 100.0")
-    parser.add_argument("--overwrite",
-                        dest="overwrite",
-                        action='store_true',
-                        help="whether to overwrite the existing files")
+    parser = argparse.ArgumentParser(description="Download Sentinel-2 products from Copernicus CDSE.")
+    parser.add_argument("-t", "--tiles_list", nargs="*", required=False, help="MGRS tile IDs")
+    parser.add_argument("-cft", "--tiles_conf", nargs="?", required=False, help="Text file with one tile per line")
+    parser.add_argument("-start", "--start_date", required=True, help="Start date (YYYY-MM-DD)")
+    parser.add_argument("-end", "--end_date", required=True, help="End date (YYYY-MM-DD)")
+    parser.add_argument("-o", "--outdir", required=True, help="Output directory")
+    parser.add_argument(
+        "-l",
+        "--level",
+        required=False,
+        default=1,
+        type=int,
+        help="Product level: 1 - L1C (default), 2 - L2A",
+    )
+    parser.add_argument(
+        "-cloud",
+        "--cloud_cover",
+        required=False,
+        type=float,
+        help="Maximum cloud cover percentage (0-100)",
+    )
+    parser.add_argument(
+        "--overwrite",
+        dest="overwrite",
+        action="store_true",
+        help="Overwrite existing downloaded files",
+    )
 
     args = parser.parse_args()
-    logger.info("Usage: %s" % (" ".join([x for x in sys.argv])))
-    logger.debug("Args: %s" % vars(args))
-
-    tiles_list = args.tiles_list
-    tiles_conf = args.tiles_conf
-    start_date = args.start_date
-    end_date = args.end_date
-    outdir = args.outdir
-    level = args.level
-    cloud_cover = args.cloud_cover
-    overwrite = args.overwrite
-
-    tiles_list = args_util.determine_tiles_list(tiles_list, tiles_conf)
-    csde.download(start_date, end_date, tiles_list, cloud_cover, level, outdir, overwrite)
+    logger.info("Usage: %s", " ".join(sys.argv))
+    tiles = resolve_tiles_list(args.tiles_list, args.tiles_conf)
+    csde.download(
+        args.start_date,
+        args.end_date,
+        tiles,
+        args.cloud_cover,
+        args.level,
+        args.outdir,
+        args.overwrite,
+    )
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     try:
         logger.info("starting...")
         begin_time = datetime.now()
-        
         main()
-
-        logger.info("done. running_time: %s" % (datetime.now() - begin_time))
-    except Exception as e:
-        logger.exception(e)
+        logger.info("done, running_time: %s", datetime.now() - begin_time)
+    except Exception as exc:
+        logger.exception(exc)
         sys.exit(-1)
